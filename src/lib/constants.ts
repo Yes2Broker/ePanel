@@ -13,7 +13,8 @@ export function weekOffLabel(weekOff: number | null) {
 
 // adminOnly: can only be switched on for employees whose role is Admin
 // (the database enforces this too).
-export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adminOnly?: boolean }[] = [
+// managerOnly: HR / Admin only.
+export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adminOnly?: boolean; managerOnly?: boolean }[] = [
   { key: "attendance", label: "Attendance" },
   { key: "normalReport", label: "Normal Daily Report" },
   { key: "soleSelling", label: "Sole Selling Daily Report" },
@@ -23,4 +24,5 @@ export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adm
   { key: "leave", label: "Leave" },
   { key: "assist", label: "Y2B Assist", comingSoon: !ASSIST_ENABLED },
   { key: "leaderboard", label: "Leaderboard" },
+  { key: "lists", label: "Lists", managerOnly: true },
 ];

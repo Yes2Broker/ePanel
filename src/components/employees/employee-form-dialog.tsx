@@ -5,7 +5,8 @@ import { Modal, Field, inputCls } from "@/components/ui/modal";
 import { DatePicker, Select } from "@/components/ui/pickers";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { Asset, Employee, Department, Role, EmploymentStatus } from "@/types";
-import { DEPARTMENTS, ROLES, WEEKDAYS } from "@/lib/constants";
+import { ROLES, WEEKDAYS } from "@/lib/constants";
+import { NOT_IN_LIST_NOTE, pickable, useListOptions } from "@/lib/lists";
 import { api } from "@/lib/api";
 import { SuggestInput } from "@/components/employees/suggest-input";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ import { DefaultPhotoField } from "@/components/employees/default-photo";
 export interface EmployeeFormValues {
   id: string; name: string; email: string; mobile: string; salary: number | "";
   joiningDate: string; department: Department; designation: string; role: Role;
+  /** From Lists (the names follow the ids). */ departmentId?: string | null; designationId?: string | null;
   manager: string; status: EmploymentStatus; weekOff: number | null; password?: string;
   /** The idle company SIM / email picked in Mobile / Email: assigned in the same save (SIMs & Emails). */
   simId?: string; emailId?: string;
@@ -25,7 +27,7 @@ type FormState = Omit<EmployeeFormValues, "salary"> & { salary: string };
 
 const EMPTY: FormState = {
   id: "", name: "", email: "", mobile: "", salary: "", joiningDate: "",
-  department: "Sales", designation: "", role: "Employee", manager: "", status: "Active", weekOff: 7, password: "", simId: "", emailId: "",
+  department: "", departmentId: null, designation: "", designationId: null, role: "Employee", manager: "", status: "Active", weekOff: 7, password: "", simId: "", emailId: "",
 };
 
 export function EmployeeFormDialog({
@@ -34,10 +36,17 @@ export function EmployeeFormDialog({
   /** For the Reporting Manager suggestions. */ employees?: Employee[] }) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const lists = useListOptions();
+  // A new person starts in Sales (by its fixed meaning, whatever it is called now).
+  useEffect(() => {
+    const sales = lists?.department.find((d) => d.role === "sales" && d.active);
+    if (open && !initial && sales) setForm((f) => (f.departmentId ? f : { ...f, departmentId: sales.id, department: sales.name }));
+  }, [open, initial, lists]);
   useEffect(() => { if (open) setPhoto(null); }, [open]);
 
   useEffect(() => {
-    setForm(initial ? { ...initial, salary: initial.salary ? String(initial.salary) : "", password: "" } : EMPTY);
+    const sales = lists?.department.find((d) => d.role === "sales" && d.active);
+    setForm(initial ? { ...initial, salary: initial.salary ? String(initial.salary) : "", password: "" } : { ...EMPTY, departmentId: sales?.id ?? null, department: sales?.name ?? "" });
     // New employee: suggest the next ID from the database (highest EMP number ever used + 1).
     if (!initial && open) api.nextEmployeeId().then((id) => setForm((f) => (f.id ? f : { ...f, id }))).catch(() => {});
     // Company SIMs / emails to suggest: every Idle one; on edit, someone who already has one
@@ -90,10 +99,16 @@ export function EmployeeFormDialog({
           <Field label="Salary"><input type="number" inputMode="numeric" min={0} value={form.salary} onChange={(e) => set("salary", e.target.value)} className={inputCls} /></Field>
           <Field label="Date of Joining"><DatePicker variant="field" ariaLabel="Date of Joining" value={form.joiningDate} onChange={(v) => set("joiningDate", v)} /></Field>
           <Field label="Department">
-            <Select variant="field" ariaLabel="Department" value={form.department} onChange={(v) => set("department", v as Department)}
-              options={DEPARTMENTS.map((d) => ({ value: d, label: d }))} />
+            <Select variant="field" ariaLabel="Department" value={form.departmentId ?? ""} placeholder={form.department ? `${form.department} (not in Lists)` : "Choose"}
+              onChange={(v) => setForm((f) => ({ ...f, departmentId: v, department: lists?.department.find((d) => d.id === v)?.name ?? f.department }))}
+              options={pickable(lists, "department", [form.departmentId]).map((d) => ({ value: d.id, label: d.name }))} />
+            <span className="mt-1 block text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</span>
           </Field>
-          <Field label="Designation"><input value={form.designation} onChange={(e) => set("designation", e.target.value)} className={inputCls} /></Field>
+          <Field label="Designation">
+            <Select variant="field" ariaLabel="Designation" value={form.designationId ?? ""} placeholder={form.designation ? `${form.designation} (not in Lists)` : "None"}
+              onChange={(v) => setForm((f) => ({ ...f, designationId: v || null, designation: lists?.designation.find((d) => d.id === v)?.name ?? "" }))}
+              options={[{ value: "", label: "None" }, ...pickable(lists, "designation", [form.designationId]).map((d) => ({ value: d.id, label: d.name }))]} />
+          </Field>
           <Field label="Role">
             <Select variant="field" ariaLabel="Role" value={form.role} onChange={(v) => set("role", v as Role)}
               options={ROLES.filter((r) => canAssignAdmin || r !== "Admin").map((r) => ({ value: r, label: r }))} />

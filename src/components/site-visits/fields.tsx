@@ -4,79 +4,86 @@ import { useEffect, useId, useRef, useState } from "react";
 import { History, AlertTriangle, Trash2, X } from "lucide-react";
 import { DatePicker, Select } from "@/components/ui/pickers";
 import { inputCls } from "@/components/ui/modal";
-import { SuggestInput } from "@/components/employees/suggest-input";
+import { NotInLists } from "@/components/ui/not-in-lists";
 import { cleanMobile, dayLabel } from "@/lib/site-visits";
+import { NOT_IN_LIST_NOTE, pickable } from "@/lib/lists";
 import { cn, todayISO } from "@/lib/utils";
-import { SV_SOURCES, SV_TYPES, type SvGroup, type SvLookup, type SvRowInput } from "@/types";
+import type { ListItem, ListOptions, SvGroup, SvLookup, SvMeta, SvRowInput } from "@/types";
 
 export const OTHER = "__other";
 
-/** Several values: pick from the list or type any (Enter / comma adds). */
-export function ChipsInput({ value, onChange, options, label, placeholder }: {
-  value: string[]; onChange: (v: string[]) => void; options: string[]; label: string; placeholder?: string;
+/** Several items picked from a list (search, click / Enter adds). No free typing. */
+export function ChipsInput({ value, onChange, options, label, placeholder, all }: {
+  value: string[]; onChange: (v: string[]) => void; options: ListItem[]; label: string; placeholder?: string;
+  /** Every item (incl. inactive) so already-picked ones keep their names. */ all?: ListItem[];
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
-  const lower = new Set(value.map((v) => v.toLowerCase()));
-  const shown = options.filter((o) => !lower.has(o.toLowerCase()) && (!q.trim() || o.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 40);
+  const nameOf = (v: string) => (all ?? options).find((o) => o.id === v)?.name ?? v;
+  const shown = options.filter((o) => !value.includes(o.id) && (!q.trim() || o.name.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 50);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const add = (v: string) => {
-    const t = v.trim().replace(/,$/, "").trim();
-    if (t && !lower.has(t.toLowerCase())) onChange([...value, options.find((o) => o.toLowerCase() === t.toLowerCase()) ?? t]);
-    setQ(""); setActive(0);
-  };
+  const add = (o: ListItem | undefined) => { if (o) onChange([...value, o.id]); setQ(""); setActive(0); };
   return (
     <div ref={box} className="relative">
       <div className={cn(inputCls, "flex flex-wrap items-center gap-1.5 py-1.5")} onClick={() => box.current?.querySelector("input")?.focus()}>
         {value.map((v) => (
           <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-ink">
-            <span className="truncate">{v}</span>
-            <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(value.filter((x) => x !== v))} className="-mr-1 rounded-full p-0.5 text-ink-faint hover:text-ink"><X className="h-3 w-3" /></button>
+            <span className="truncate">{nameOf(v)}</span>
+            <button type="button" aria-label={`Remove ${nameOf(v)}`} onClick={() => onChange(value.filter((x) => x !== v))} className="-mr-1 rounded-full p-0.5 text-ink-faint hover:text-ink"><X className="h-3 w-3" /></button>
           </span>
         ))}
         <input value={q} aria-label={label} placeholder={value.length ? "" : placeholder} autoComplete="off"
           role="combobox" aria-expanded={open} aria-controls={id}
-          onFocus={() => setOpen(true)} onChange={(e) => { if (e.target.value.endsWith(",")) add(e.target.value); else { setQ(e.target.value); setOpen(true); setActive(0); } }}
-          onBlur={() => { if (q.trim()) add(q); }}
+          onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, shown.length - 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-            else if (e.key === "Enter") { e.preventDefault(); add(q.trim() && shown[active] ? shown[active] : q); }
+            else if (e.key === "Enter") { e.preventDefault(); if (q.trim()) add(shown[active]); }
             else if (e.key === "Backspace" && !q && value.length) onChange(value.slice(0, -1));
             else if (e.key === "Escape" && open) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setOpen(false); }
           }}
           className="min-w-[6rem] flex-1 bg-transparent py-1 text-base outline-none placeholder:text-ink-faint sm:text-sm" />
       </div>
-      {open && (shown.length > 0 || q.trim()) && (
+      {open && (
         <ul id={id} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-surface-border bg-white p-1 shadow-lg">
           {shown.map((o, i) => (
-            <li key={o} role="option" aria-selected={i === active}>
+            <li key={o.id} role="option" aria-selected={i === active}>
               <button type="button" onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => add(o)}
-                className={cn("w-full rounded-lg px-3 py-2 text-left text-sm text-ink", i === active && "bg-surface")}>{o}</button>
+                className={cn("w-full rounded-lg px-3 py-2 text-left text-sm text-ink", i === active && "bg-surface")}>{o.name}</button>
             </li>
           ))}
-          {!shown.length && <li className="px-3 py-2 text-sm text-ink-faint">Press Enter to add &quot;{q.trim()}&quot;</li>}
+          {!shown.length && <li className="px-3 py-2 text-sm text-ink-faint">No match. {NOT_IN_LIST_NOTE}</li>}
         </ul>
       )}
     </div>
   );
 }
 
-export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean }
-export const blankDraft = (date: string): Draft => ({
+export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[] }
+export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
+export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
-  locality: "", projects: [], source: "", type: "First visit", remarks: "",
+  locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "",
 });
 
-/** "Visited before …" and "already saved" notes for one row, from the lookup. */
+/** The group's projects first, then every other active project in Lists. */
+export function projectChoices(meta: SvMeta, o: ListOptions | null, groupId: string | null | undefined, keep: string[] = []) {
+  const g = meta.groups.find((x) => x.id === groupId);
+  const all = pickable(o, "project", keep);
+  const mine = (g?.projects ?? []).map((p) => all.find((a) => a.id === p.id)).filter((p): p is ListItem => !!p);
+  return [...mine, ...all.filter((a) => !mine.includes(a))];
+}
+
+const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.includes(p));
+/** "Visited before …" and "already entered" notes for one row, from the lookup. */
 export function rowNotes(d: Draft, lookup: SvLookup, others: Draft[]) {
   const m = cleanMobile(d.mobile);
   if (!m) return { before: null as string | null, dup: false };
@@ -84,21 +91,21 @@ export function rowNotes(d: Draft, lookup: SvLookup, others: Draft[]) {
   const prior = hit?.visits.filter((v) => v.id !== d.id) ?? [];
   const last = hit && hit.last.id !== d.id ? hit.last : null;
   const before = last ? `Visited before: ${dayLabel(last.date)} by ${last.doneBy.split(" ")[0]} (${last.group})` : null;
-  const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.some((q) => q.toLowerCase() === p.toLowerCase()));
-  const dup = prior.some((v) => v.date === d.date && overlap(v.projects, d.projects))
-    || others.some((o) => o.key !== d.key && cleanMobile(o.mobile) === m && o.date === d.date && overlap(o.projects, d.projects));
+  const dup = prior.some((v) => v.date === d.date && overlap(v.projectIds, d.projectIds))
+    || others.some((o) => o.key !== d.key && cleanMobile(o.mobile) === m && o.date === d.date && overlap(o.projectIds, d.projectIds));
   return { before, dup };
 }
 
-/** One visit's fields (add rows and the edit popup). */
-export function VisitFields({ d, group, onChange, onRemove, localities, projects, notes, minDate, index }: {
+/** One visit's fields (add rows and the edit popup). Every name comes from Lists. */
+export function VisitFields({ d, group, onChange, onRemove, lists, projects, notes, minDate, index }: {
   d: Draft; group: SvGroup; onChange: (patch: Partial<Draft>) => void; onRemove?: () => void;
-  localities: string[]; projects: string[]; notes: { before: string | null; dup: boolean }; minDate?: string; index?: number;
+  lists: ListOptions | null; projects: ListItem[]; notes: { before: string | null; dup: boolean }; minDate?: string; index?: number;
 }) {
   const today = todayISO();
   const mobileBad = d.mobile.trim() !== "" && !cleanMobile(d.mobile);
   const by = d.doneById ?? (d.other ? OTHER : "");
   const label = (s: string) => (index ? `${s}, row ${index}` : s);
+  const opts = (k: "location" | "source" | "visit_type", keep: string | null) => pickable(lists, k, [keep]).map((i) => ({ value: i.id, label: i.name }));
   return (
     <div className="space-y-3" data-visit-row={index}>
       {index !== undefined && (
@@ -122,12 +129,16 @@ export function VisitFields({ d, group, onChange, onRemove, localities, projects
             className={cn(inputCls, mobileBad && "border-status-danger")} autoComplete="off" />
           {mobileBad && <p className="mt-1 text-xs text-status-danger">Enter a 10-digit number.</p>}
         </L>
-        <L t="Location"><SuggestInput label={label("Location")} value={d.locality} onChange={(v) => onChange({ locality: v })} suggestions={localities.map((l) => ({ value: l, note: "" }))} empty="Type the location" placeholder="Search or type" /></L>
-        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projects} onChange={(v) => onChange({ projects: v })} options={projects} placeholder="Search or type" /></L></div>
-        <L t="Source"><Select variant="field" value={d.source} ariaLabel={label("Source")} placeholder="Choose" className="w-full" options={SV_SOURCES.map((s) => ({ value: s, label: s }))} onChange={(v) => onChange({ source: v })} /></L>
-        <L t="Visit type"><Select variant="field" value={d.type} ariaLabel={label("Visit type")} className="w-full" options={SV_TYPES.map((s) => ({ value: s, label: s }))} onChange={(v) => onChange({ type: v, typeTouched: true })} /></L>
+        <L t="Location"><Select variant="field" value={d.locationId ?? ""} ariaLabel={label("Location")} placeholder="Choose" className="w-full"
+          options={[{ value: "", label: "None" }, ...opts("location", d.locationId)]} onChange={(v) => onChange({ locationId: v || null })} /></L>
+        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projectIds} onChange={(v) => onChange({ projectIds: v })} options={projects} all={lists?.project} placeholder="Search projects" /></L></div>
+        <L t="Source"><Select variant="field" value={d.sourceId ?? ""} ariaLabel={label("Source")} placeholder="Choose" className="w-full"
+          options={[{ value: "", label: "None" }, ...opts("source", d.sourceId)]} onChange={(v) => onChange({ sourceId: v || null })} /></L>
+        <L t="Visit type"><Select variant="field" value={d.typeId ?? ""} ariaLabel={label("Visit type")} className="w-full" options={opts("visit_type", d.typeId)} onChange={(v) => onChange({ typeId: v, typeTouched: true })} /></L>
         <div className="sm:col-span-2 lg:col-span-4"><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
       </div>
+      <p className="text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</p>
+      {!!d.legacy?.length && <p className="text-xs text-ink-muted">Old values kept: {d.legacy.join(", ")}<NotInLists /></p>}
       {notes.before && <p className="flex items-center gap-1.5 text-xs font-medium text-brand"><History className="h-3.5 w-3.5 shrink-0" aria-hidden />{notes.before}</p>}
       {notes.dup && <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-status-warning"><AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />Duplicate: same date, mobile and project already entered.</p>}
     </div>
@@ -140,7 +151,7 @@ function L({ t, children }: { t: string; children: React.ReactNode }) {
 
 export const toInput = (d: Draft): SvRowInput => ({
   id: d.id, date: d.date, doneById: d.doneById, doneByName: d.doneById ? "" : d.doneByName.trim(), customer: d.customer.trim(),
-  mobile: cleanMobile(d.mobile) ?? d.mobile, locality: d.locality.trim(), projects: d.projects, source: d.source, type: d.type, remarks: d.remarks.trim(),
+  mobile: cleanMobile(d.mobile) ?? d.mobile, locationId: d.locationId, projectIds: d.projectIds, sourceId: d.sourceId, typeId: d.typeId, remarks: d.remarks.trim(),
 });
 
 /** What's missing on a row, or null. */

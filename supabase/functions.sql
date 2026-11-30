@@ -45,7 +45,16 @@ language sql stable as $$ select (now() at time zone private.tz())::date $$;
 
 create or replace function private.modules() returns text[]
 language sql immutable as $$
-  select array['attendance','tasks','normalReport','soleSelling','builderData','builderManage','analytics','leave','assist','leaderboard']
+  select array['attendance','tasks','normalReport','soleSelling','builderData','builderManage','analytics','leave','assist','leaderboard','lists']
+$$;
+
+-- The department's fixed meaning (sales / tech / hr / admin / management), so renaming
+-- a department in Lists never changes what its people may do. Old rows without an id
+-- fall back to the name.
+create or replace function private.dept_role(e public.employees) returns text
+language sql stable set search_path = public as $$
+  select case when e.department_id is null then lower(e.department)
+              else (select role from list_items where id = e.department_id) end
 $$;
 
 -- Salary is never in here: only an Admin sees it (see private.with_salary).
@@ -54,6 +63,7 @@ language sql stable as $$
   select jsonb_build_object(
     'id', e.id, 'name', e.name, 'email', coalesce(e.email, ''), 'mobile', coalesce(e.mobile, ''),
     'department', e.department, 'role', e.role, 'designation', coalesce(e.designation, ''),
+    'departmentId', e.department_id, 'designationId', e.designation_id, 'departmentRole', coalesce(private.dept_role(e), ''),
     'salary', null, 'joiningDate', coalesce(e.joining_date::text, ''),
     'manager', coalesce(e.manager, ''), 'status', e.status, 'weekOff', e.week_off
   )
@@ -70,9 +80,9 @@ language sql stable as $$
   select case p_module
     when 'attendance' then true
     when 'tasks' then true
-    when 'normalReport' then e.department in ('Sales','Admin')
-    when 'soleSelling' then e.department = 'Sales'
-    when 'builderData' then e.department <> 'Tech'
+    when 'normalReport' then coalesce(private.dept_role(e) in ('sales','admin'), false)
+    when 'soleSelling' then coalesce(private.dept_role(e) = 'sales', false)
+    when 'builderData' then private.dept_role(e) is distinct from 'tech'
     -- Add / edit / delete builder projects and see owner, contact and brokerage.
     when 'builderManage' then e.role = 'Admin'
     when 'analytics' then e.role = 'Admin'
@@ -80,6 +90,8 @@ language sql stable as $$
     when 'assist' then true
     -- Leaderboard: off for everyone (incl. new people) until switched on (leaderboard.sql turns it on for EMP001).
     when 'leaderboard' then false
+    -- Lists page (lists.sql): HR / Admin only.
+    when 'lists' then e.role in ('HR','Admin')
     else false
   end
 $$;
@@ -97,11 +109,29 @@ begin
   return ok;
 end $$;
 
+-- Employee form: department / designation picked from Lists (by id); old callers may still send the name.
+create or replace function private.pick_list(p_kind text, p_id text) returns public.list_items
+language sql stable set search_path = public as $$
+  select * from list_items where kind = p_kind and id::text = nullif(trim(coalesce(p_id, '')), '')
+$$;
+create or replace function private.pick_dept(p jsonb) returns text
+language plpgsql stable set search_path = public, private as $$
+declare v text := coalesce((private.pick_list('department', p ->> 'departmentId')).name, nullif(trim(coalesce(p ->> 'department', '')), ''));
+begin
+  if v is null then raise exception 'Choose the department.' using errcode = '22023'; end if;
+  return v;
+end $$;
+create or replace function private.pick_desig(p jsonb) returns text
+language sql stable set search_path = public, private as $$
+  select coalesce((private.pick_list('designation', p ->> 'designationId')).name, nullif(trim(coalesce(p ->> 'designation', '')), ''))
+$$;
+
 create or replace function private.permissions_json(e public.employees) returns jsonb
 language sql stable set search_path = public, private as $$
   -- Analytics is for Admins only, whatever is saved.
   select jsonb_object_agg(m.module, coalesce(p.enabled, private.default_permission(e, m.module))
-                                    and (m.module <> 'analytics' or e.role = 'Admin'))
+                                    and (m.module <> 'analytics' or e.role = 'Admin')
+                                    and (m.module <> 'lists' or e.role in ('HR','Admin')))
          || jsonb_build_object('siteVisits', private.sv_access(e))
   from unnest(private.modules()) as m(module)
   left join employee_permissions p on p.employee_id = e.id and p.module = m.module
@@ -278,10 +308,11 @@ begin
     raise exception '% is already used. Use the next number instead.', upper(trim(p_data ->> 'id')) using errcode = '23505';
   end if;
 
-  insert into employees (id, name, email, mobile, department, role, designation, salary, joining_date, manager, status, week_off, password_hash)
+  insert into employees (id, name, email, mobile, department, department_id, role, designation, designation_id, salary, joining_date, manager, status, week_off, password_hash)
   values (
     upper(trim(p_data ->> 'id')), trim(p_data ->> 'name'), nullif(lower(trim(p_data ->> 'email')), ''), p_data ->> 'mobile',
-    p_data ->> 'department', p_data ->> 'role', p_data ->> 'designation',
+    private.pick_dept(p_data), (private.pick_list('department', p_data ->> 'departmentId')).id, p_data ->> 'role',
+    private.pick_desig(p_data), (private.pick_list('designation', p_data ->> 'designationId')).id,
     case when v_me.role = 'Admin' then nullif(p_data ->> 'salary', '')::numeric end,  -- only an Admin sets salary
     coalesce(nullif(p_data ->> 'joiningDate', '')::date, private.today()),
     p_data ->> 'manager', coalesce(p_data ->> 'status', 'Active'),
@@ -315,7 +346,9 @@ begin
 
   update employees set
     name = trim(p_data ->> 'name'), email = nullif(lower(trim(p_data ->> 'email')), ''), mobile = p_data ->> 'mobile',
-    department = p_data ->> 'department', role = p_data ->> 'role', designation = p_data ->> 'designation',
+    department = private.pick_dept(p_data), department_id = (private.pick_list('department', p_data ->> 'departmentId')).id,
+    role = p_data ->> 'role',
+    designation = private.pick_desig(p_data), designation_id = (private.pick_list('designation', p_data ->> 'designationId')).id,
     -- HR never sees salary, so an HR edit keeps whatever is there.
     salary = case when v_me.role = 'Admin' then nullif(p_data ->> 'salary', '')::numeric else v_old.salary end,
     joining_date = nullif(p_data ->> 'joiningDate', '')::date,

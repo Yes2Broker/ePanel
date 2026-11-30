@@ -9,7 +9,8 @@ import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { cleanMobile, dayLabel, matchMember, normaliseSource, normaliseType, parseDate } from "@/lib/site-visits";
 import { cn, todayISO } from "@/lib/utils";
-import type { SvGroup, SvMeta, SvRowInput } from "@/types";
+import type { ListKind, SvGroup, SvMeta, SvRowInput } from "@/types";
+import { refreshListOptions, useListOptions } from "@/lib/lists";
 
 const HEADERS = ["Date", "Visit Done By", "CustomerName", "Mobile No.", "Location", "Visited Project", "Source", "Visit type", "Remarks"];
 const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -21,7 +22,9 @@ const COLS: Record<string, string[]> = {
 };
 
 type Status = "ok" | "fixed" | "error";
-interface Parsed { n: number; raw: Record<string, unknown>; status: Status; notes: string[]; dup: boolean; group: SvGroup | null; row: SvRowInput }
+interface Missing { kind: ListKind; name: string }
+interface Parsed { n: number; raw: Record<string, unknown>; status: Status; notes: string[]; missing: Missing[]; dup: boolean; group: SvGroup | null; row: SvRowInput }
+const KIND_LABEL: Record<string, string> = { project: "Project", location: "Location", source: "Source", visit_type: "Visit type" };
 
 export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => void }) {
   const toast = useToast();
@@ -31,6 +34,7 @@ export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => voi
   const [skipDup, setSkipDup] = useState(true);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const lists = useListOptions();
 
   const template = async () => {
     const XLSX = await import("xlsx");
@@ -39,27 +43,36 @@ export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => voi
     XLSX.writeFile(wb, "Y2B_Site_Visits_Template.xlsx");
   };
 
+  const [json, setJson] = useState<Record<string, unknown>[] | null>(null);
   const read = async (f: File) => {
     setBusy(true); setFile(f.name);
     try {
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true, raw: f.name.toLowerCase().endsWith(".csv") });
       const sheet = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "", raw: true });
-      setRows(await clean(json));
+      const j = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "", raw: true });
+      setJson(j);
+      setRows(await clean(j));
     } catch (e) { toast(`Couldn't read the file: ${errorMessage(e)}`, "error"); setRows(null); } finally { setBusy(false); }
   };
 
+  // Every value must be in Lists (fresh copy, so an "Add to Lists" just made counts).
   const clean = async (json: Record<string, unknown>[]): Promise<Parsed[]> => {
     const today = todayISO();
+    const lists = await api.listOptions();
     const fallback = meta.groups.find((g) => g.id === groupId) ?? null;
+    const norm = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+    const find = (kind: ListKind, name: string) => lists[kind].find((i) => i.active && norm(i.name) === norm(name));
+    const first = lists.visit_type.find((t) => t.role === "first")?.id ?? null;
+    const revisit = lists.visit_type.find((t) => t.role === "revisit")?.id ?? null;
     const out = json.filter((r) => Object.values(r).some((v) => String(v).trim() !== "")).map((raw, i): Parsed => {
       const byKey: Record<string, unknown> = {};
       for (const [h, v] of Object.entries(raw)) byKey[k(h)] = v;
       const get = (c: string) => { for (const a of COLS[c]) if (a in byKey) return byKey[a]; return ""; };
-      const notes: string[] = []; let err = false, fixed = false;
+      const notes: string[] = []; const missing: Missing[] = []; let err = false, fixed = false;
       const fail = (s: string) => { notes.push(s); err = true; };
       const fix = (s: string) => { notes.push(s); fixed = true; };
+      const notListed = (kind: ListKind, label: string, name: string) => { fail(`${label} "${name}" not in Lists`); missing.push({ kind, name: name.trim().replace(/\s+/g, " ") }); };
       // Group: the Group column (HR / Admin) or the chosen group.
       let group = fallback;
       const gName = String(get("group")).trim();
@@ -81,40 +94,65 @@ export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => voi
       if (!byName) fail("Visit done by missing");
       else if (!member && group) fix(`"${byName}" is not in ${group.name}: saved as Other`);
       else if (member && member.name !== byName) fix(`"${byName}" matched to ${member.name}`);
+      // Location
+      const rawLoc = String(get("locality")).trim();
+      const loc = rawLoc ? find("location", rawLoc) : undefined;
+      if (rawLoc && !loc) notListed("location", "Location", rawLoc);
+      // Source: as in Lists, or a known spelling of one ("Refrence" -> Reference, "TBD" -> blank).
       const rawSrc = String(get("source")).trim();
-      let source = normaliseSource(rawSrc);
-      if (source === undefined) { fix(`Source "${rawSrc}" not recognised: left blank`); source = ""; }
-      else if (source !== rawSrc) fix(source ? `Source "${rawSrc}" read as ${source}` : `Source "${rawSrc}" left blank`);
+      let src = rawSrc ? find("source", rawSrc) : undefined;
+      if (rawSrc && !src) {
+        const canon = normaliseSource(rawSrc);
+        if (canon === "") fix(`Source "${rawSrc}" left blank`);
+        else if (canon && (src = find("source", canon))) fix(`Source "${rawSrc}" read as ${src.name}`);
+        else notListed("source", "Source", rawSrc);
+      }
+      // Visit type (blank = first visit / revisit, decided below)
       const rawType = String(get("type")).trim();
-      let type = normaliseType(rawType);
-      if (type === undefined) { fix(`Visit type "${rawType}" not recognised: First visit`); type = ""; }
-      else if (type && type !== rawType) fix(`Visit type read as ${type}`);
-      const projects = String(get("projects")).split(/[,;/|]/).map((p) => p.trim()).filter(Boolean)
-        .map((p) => [...(group?.projects.map((x) => x.name) ?? []), ...meta.builderProjects].find((x) => x.toLowerCase() === p.toLowerCase()) ?? p);
+      let typ = rawType ? find("visit_type", rawType) : undefined;
+      if (rawType && !typ) {
+        const canon = normaliseType(rawType);
+        if (canon && (typ = find("visit_type", canon))) fix(`Visit type read as ${typ.name}`);
+        else notListed("visit_type", "Visit type", rawType);
+      }
+      // Projects
+      const projectIds: string[] = [];
+      for (const p of String(get("projects")).split(/[,;/|]/).map((x) => x.trim()).filter(Boolean)) {
+        const hit = find("project", p);
+        if (hit) { if (!projectIds.includes(hit.id)) projectIds.push(hit.id); } else notListed("project", "Project", p);
+      }
       return {
-        n: i + 2, raw, notes, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
+        n: i + 2, raw, notes, missing, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
         row: { date: date ?? "", doneById: member?.id ?? null, doneByName: member ? "" : byName, customer, mobile: mobile ?? rawMob,
-          locality: String(get("locality")).trim(), projects, source, type: type || "", remarks: String(get("remarks")).trim() },
+          locationId: loc?.id ?? null, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim() },
       };
     });
-    // Repeats: already saved (same date, mobile, a project in common) or twice in this file. Blank type → Revisit when seen before.
+    // Repeats: already saved (same date, mobile, a project in common) or twice in this file. Blank type -> Revisit when seen before.
     const mobiles = Array.from(new Set(out.filter((r) => r.status !== "error").map((r) => r.row.mobile)));
     const seen: Awaited<ReturnType<typeof api.svLookup>> = {};
     for (let i = 0; i < mobiles.length; i += 300) Object.assign(seen, await api.svLookup(mobiles.slice(i, i + 300)));
-    const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.some((q) => q.toLowerCase() === p.toLowerCase()));
+    const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.includes(p));
     out.forEach((r, i) => {
       if (r.status === "error") return;
       const old = seen[r.row.mobile]?.visits ?? [];
       const earlier = out.slice(0, i).filter((o) => o.status !== "error" && o.row.mobile === r.row.mobile);
-      if (old.some((v) => v.date === r.row.date && overlap(v.projects, r.row.projects))) { r.dup = true; r.notes.push("Duplicate: already saved"); }
-      else if (earlier.some((o) => o.row.date === r.row.date && overlap(o.row.projects, r.row.projects))) { r.dup = true; r.notes.push(`Duplicate of row ${earlier[0].n}`); }
-      if (!r.row.type) {
+      if (old.some((v) => v.date === r.row.date && overlap(v.projectIds, r.row.projectIds))) { r.dup = true; r.notes.push("Duplicate: already saved"); }
+      else if (earlier.some((o) => o.row.date === r.row.date && overlap(o.row.projectIds, r.row.projectIds))) { r.dup = true; r.notes.push(`Duplicate of row ${earlier[0].n}`); }
+      if (!r.row.typeId) {
         const before = old.some((v) => v.date < r.row.date) || earlier.some((o) => o.row.date < r.row.date);
-        r.row.type = before ? "Revisit" : "First visit";
+        r.row.typeId = before && revisit ? revisit : first;
         if (before) { r.notes.push("Seen before: set to Revisit"); r.status = "fixed"; }
       }
     });
     return out;
+  };
+
+  // HR / Admin: add a missing value to Lists right here, then check the file again.
+  const missingAll = Array.from(new Map((rows ?? []).flatMap((r) => r.missing).map((m) => [`${m.kind}|${m.name.toLowerCase()}`, m])).values());
+  const addToLists = async (m: Missing) => {
+    setBusy(true);
+    try { await api.listSave(m.kind, null, m.name); refreshListOptions(); toast(`${m.name} added to Lists.`); if (json) setRows(await clean(json)); }
+    catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
 
   const valid = (rows ?? []).filter((r) => r.status !== "error" && !(skipDup && r.dup));
@@ -139,13 +177,14 @@ export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => voi
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Y2B_Site_Visits_Errors.csv"; a.click(); URL.revokeObjectURL(a.href);
   };
 
+  const typeNames = Object.fromEntries((lists?.visit_type ?? []).map((t) => [t.id, t.name]));
   const count = (s: Status) => (rows ?? []).filter((r) => r.status === s).length;
   return (
     <div className="space-y-3">
       <Card className="space-y-3 p-4">
         <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {meta.manager && <Select value={groupId} onChange={(v) => { setGroupId(v); setRows(null); setFile(""); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
+          {meta.manager && <Select value={groupId} onChange={(v) => { setGroupId(v); setRows(null); setJson(null); setFile(""); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
           <SecondaryButton onClick={template}><Download className="h-4 w-4" />Download template</SecondaryButton>
           <PrimaryButton onClick={() => input.current?.click()} disabled={busy}><FileUp className="h-4 w-4" />{busy && !rows ? "Reading…" : "Choose file"}</PrimaryButton>
           <input ref={input} type="file" accept=".csv,.xlsx,.xls" className="hidden" aria-label="Upload file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
@@ -168,13 +207,27 @@ export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => voi
                 className={cn("rounded-xl border px-3 py-2 text-sm", r.status === "error" ? "border-status-danger/40 bg-status-dangerBg" : r.status === "fixed" ? "border-status-warning/40 bg-status-warningBg" : "border-status-success/30 bg-status-successBg", r.dup && skipDup && "opacity-60")}>
                 <p className="break-words font-medium text-ink">
                   Row {r.n}: {r.row.customer || "(no name)"} · {r.row.mobile || "(no mobile)"} · {r.row.date ? dayLabel(r.row.date) : "(no date)"}
-                  {r.row.type && <span className="font-normal text-ink-muted"> · {r.row.type}</span>}
+                  {r.row.typeId && <span className="font-normal text-ink-muted"> · {typeNames[r.row.typeId] ?? ""}</span>}
                   {r.group && meta.manager && <span className="font-normal text-ink-muted"> · {r.group.name}</span>}
                 </p>
                 {r.notes.length > 0 && <p className="break-words text-xs text-ink-muted">{r.notes.join(" · ")}</p>}
               </li>
             ))}
           </ul>
+          {missingAll.length > 0 && (
+            <section className="rounded-card border border-status-danger/30 bg-white p-3" aria-label="Not in Lists">
+              <p className="text-sm font-medium text-ink">Not in Lists</p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {missingAll.map((m) => (
+                  <li key={`${m.kind}|${m.name}`} className="inline-flex items-center gap-2 rounded-full bg-status-dangerBg px-3 py-1 text-sm text-status-danger">
+                    <span>{KIND_LABEL[m.kind]}: {m.name}</span>
+                    {meta.manager && <button type="button" disabled={busy} onClick={() => addToLists(m)} className="text-xs font-semibold text-ink underline-offset-2 hover:underline">Add to Lists</button>}
+                  </li>
+                ))}
+              </ul>
+              {!meta.manager && <p className="mt-2 text-xs text-ink-muted">Ask HR/Admin to add these to Lists, then upload again (or fix the spelling in the file).</p>}
+            </section>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {bad.length > 0 ? <SecondaryButton onClick={downloadErrors}><Download className="h-4 w-4" />Download error rows ({bad.length})</SecondaryButton> : <span />}
             <PrimaryButton onClick={save} disabled={busy || !valid.length}>{busy ? "Saving…" : `Save ${valid.length} valid row${valid.length === 1 ? "" : "s"}`}</PrimaryButton>

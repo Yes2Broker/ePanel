@@ -33,9 +33,28 @@ create table if not exists employees (
 alter table employees alter column email drop not null;
 -- ISO weekday of the employee's weekly off: 1 = Monday ... 7 = Sunday, null = none.
 alter table employees add column if not exists week_off smallint default 7 check (week_off between 1 and 7);
+-- Departments come from Lists (lists.sql), so any name is allowed now.
 alter table employees drop constraint if exists employees_department_check;
-alter table employees add constraint employees_department_check
-  check (department in ('Sales','Tech','HR','Admin','Management'));
+
+-- Lists (lists.sql): the one place names are picked from. Projects live in the
+-- projects table (reports.sql); everything else is here. "role" is a fixed meaning
+-- that survives renames (departments: sales / tech / hr / admin / management;
+-- visit types: first / revisit / closure / booking / rent).
+create table if not exists list_items (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('location','source','visit_type','department','designation')),
+  name text not null check (length(trim(name)) > 0),
+  active boolean not null default true,
+  role text,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists list_items_name_idx on list_items (kind, lower(name));
+create unique index if not exists list_items_role_idx on list_items (kind, role) where role is not null;
+alter table list_items enable row level security;
+revoke all on list_items from anon, authenticated;
+-- The text columns stay as the shown name (kept in step by lists.sql); the ids are the truth.
+alter table employees add column if not exists department_id uuid references list_items(id);
+alter table employees add column if not exists designation_id uuid references list_items(id);
 
 create unique index if not exists employees_email_lower_idx on employees (lower(email));
 

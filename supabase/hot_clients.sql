@@ -58,6 +58,10 @@ create table if not exists hot_client_report_snaps (
 alter table hot_client_report_snaps enable row level security;
 revoke all on hot_client_report_snaps from anon, authenticated;
 
+-- The project now comes from Lists (the projects table), not Builder Data. project_name only
+-- keeps "Resale property" / "Resale – note" (and old text not in Lists yet, see lists.sql).
+alter table hot_clients add column if not exists list_project_id uuid references projects(id);
+
 alter table hot_clients enable row level security;
 alter table hot_client_changes enable row level security;
 revoke all on hot_clients, hot_client_changes from anon, authenticated;
@@ -70,12 +74,17 @@ language sql stable set search_path = public, private as $$
       or coalesce((private.permissions_json(e) ->> 'soleSelling')::boolean, false)
 $$;
 
+create or replace function private.hc_project_name(p_id uuid, p_text text) returns text
+language sql stable set search_path = public as $$
+  select coalesce((select name from projects where id = p_id), p_text, '')
+$$;
+
 create or replace function private.hc_json(h hot_clients) returns jsonb
 language sql stable set search_path = public, private as $$
   select jsonb_build_object(
     'id', h.id, 'employeeId', h.employee_id, 'employeeName', (select name from employees where id = h.employee_id),
     'name', h.customer_name, 'phone', h.customer_phone,
-    'projectId', h.project_id, 'project', coalesce((select name from builder_projects where id = h.project_id), h.project_name, ''),
+    'projectId', h.list_project_id, 'projectInLists', h.list_project_id is not null or h.project_name is null or h.project_name like 'Resale%', 'project', private.hc_project_name(h.list_project_id, h.project_name),
     'expectedDate', h.expected_closure_date, 'remarks', coalesce(h.remarks, ''), 'status', h.status, 'temperature', h.temperature,
     'createdAt', h.created_at, 'updatedAt', h.updated_at,
     'closedOn', case when h.closed_at is null then null else (h.closed_at at time zone private.tz())::date end)
@@ -98,7 +107,7 @@ begin
     if not found then raise exception 'Hot client not found.' using errcode = 'P0002'; end if;
     v_emp := v_old.employee_id;
     -- Only the fields sent change; the rest keep their values.
-    p := jsonb_build_object('name', v_old.customer_name, 'phone', v_old.customer_phone, 'projectId', v_old.project_id,
+    p := jsonb_build_object('name', v_old.customer_name, 'phone', v_old.customer_phone, 'projectId', v_old.list_project_id,
            'project', v_old.project_name, 'expectedDate', v_old.expected_closure_date, 'remarks', v_old.remarks, 'status', v_old.status, 'temperature', v_old.temperature)
          || (p - 'id' - 'employeeId');
   end if;
@@ -127,19 +136,27 @@ begin
   if v_date < v_today and (v_id is null or v_date is distinct from v_old.expected_closure_date) then
     raise exception 'Expected closure date for % must be today or later.', v_name using errcode = '22023';
   end if;
+  -- Projects come from Lists only (plus the pinned "Resale property"); an unchanged old name may stay.
   if v_pid is not null then
-    if not exists (select 1 from builder_projects where id = v_pid) then v_pid := null; else v_pname := null; end if;
+    if not exists (select 1 from projects where id = v_pid) then raise exception 'Pick the project from the list.' using errcode = '22023'; end if;
+    v_pname := null;
+  elsif v_pname is not null and v_pname <> 'Resale property' and v_pname not like 'Resale – %' then
+    select id into v_pid from projects where lower(name) = lower(v_pname);
+    if v_pid is not null then v_pname := null;
+    elsif v_id is null or v_pname is distinct from v_old.project_name then
+      raise exception 'Pick the project for % from the list. Not in the list? Ask HR/Admin to add it.', v_name using errcode = '22023';
+    end if;
   end if;
 
   if v_id is null then
-    insert into hot_clients (employee_id, customer_name, customer_phone, project_id, project_name, expected_closure_date, remarks, status, temperature, created_by, closed_at)
+    insert into hot_clients (employee_id, customer_name, customer_phone, list_project_id, project_name, expected_closure_date, remarks, status, temperature, created_by, closed_at)
     values (v_emp, v_name, v_phone, v_pid, v_pname, v_date, v_remarks, v_status, v_temp, v_me.id, case when v_status <> 'Active' then now() end)
     returning * into v_new;
     insert into hot_client_changes (client_id, field, new_value, changed_by) values (v_new.id, 'Added', v_name, v_me.id);
     return v_new.id;
   end if;
 
-  update hot_clients set customer_name = v_name, customer_phone = v_phone, project_id = v_pid, project_name = v_pname,
+  update hot_clients set customer_name = v_name, customer_phone = v_phone, list_project_id = v_pid, project_name = v_pname,
     expected_closure_date = v_date, remarks = v_remarks, status = v_status, temperature = v_temp,
     closed_at = case when v_status = 'Active' then null when v_old.status = 'Active' then now() else closed_at end,
     updated_at = now(), updated_by = v_me.id
@@ -149,8 +166,8 @@ begin
   select v_id, f, o, n, v_me.id from (values
     ('Customer name', v_old.customer_name, v_new.customer_name),
     ('Contact number', v_old.customer_phone, v_new.customer_phone),
-    ('Project', coalesce((select name from builder_projects where id = v_old.project_id), v_old.project_name),
-                coalesce((select name from builder_projects where id = v_new.project_id), v_new.project_name)),
+    ('Project', nullif(private.hc_project_name(v_old.list_project_id, v_old.project_name), ''),
+                nullif(private.hc_project_name(v_new.list_project_id, v_new.project_name), '')),
     ('Expected closure', to_char(v_old.expected_closure_date, 'DD Mon YYYY'), to_char(v_new.expected_closure_date, 'DD Mon YYYY')),
     ('Remarks', v_old.remarks, v_new.remarks),
     ('Status', v_old.status, v_new.status),
@@ -201,14 +218,14 @@ begin
     from hot_client_changes c where c.client_id = p_id), '[]'::jsonb);
 end $$;
 
--- Builder Data project names for the picker (names only, nothing sensitive).
+-- Active projects from Lists for the picker (names only). Builder Data is not used here.
 create or replace function public.hot_client_projects(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   v_me employees := private.session_employee(p_token);
 begin
   if not private.hc_allowed(v_me) then return '[]'::jsonb; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name) from builder_projects), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by lower(name)) from projects where status = 'Active'), '[]'::jsonb);
 end $$;
 
 -- Report + its hot client changes in one save (all or nothing).
@@ -273,17 +290,17 @@ language sql stable set search_path = public, private as $$
                       ((r.report_date + 1)::timestamp at time zone private.tz()) as e)
   select jsonb_build_object(
     'active', coalesce((select jsonb_agg(jsonb_build_object('name', h.customer_name,
-        'project', coalesce((select name from builder_projects where id = h.project_id), h.project_name, ''),
+        'project', private.hc_project_name(h.list_project_id, h.project_name),
         'expectedDate', h.expected_closure_date, 'remarks', coalesce(h.remarks, ''), 'temperature', h.temperature)
         order by h.temperature <> 'Hot', h.expected_closure_date, h.customer_name)
       from hot_clients h where h.employee_id = r.employee_id and h.created_at < p_as_of
         and (h.status = 'Active' or h.closed_at >= p_as_of)), '[]'::jsonb),
     'won', coalesce((select jsonb_agg(jsonb_build_object('name', h.customer_name,
-        'project', coalesce((select name from builder_projects where id = h.project_id), h.project_name, '')) order by h.closed_at)
+        'project', private.hc_project_name(h.list_project_id, h.project_name)) order by h.closed_at)
       from hot_clients h, day where h.employee_id = r.employee_id and h.status = 'Closed-Won'
         and h.closed_at >= day.s and h.closed_at < least(day.e, p_as_of)), '[]'::jsonb),
     'lost', coalesce((select jsonb_agg(jsonb_build_object('name', h.customer_name,
-        'project', coalesce((select name from builder_projects where id = h.project_id), h.project_name, '')) order by h.closed_at)
+        'project', private.hc_project_name(h.list_project_id, h.project_name)) order by h.closed_at)
       from hot_clients h, day where h.employee_id = r.employee_id and h.status = 'Lost'
         and h.closed_at >= day.s and h.closed_at < least(day.e, p_as_of)), '[]'::jsonb))
 $$;

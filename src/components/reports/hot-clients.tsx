@@ -1,6 +1,7 @@
 "use client";
 
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
+import { NOT_IN_LIST_NOTE } from "@/lib/lists";
 import { useEffect, useMemo, useState } from "react";
 import { Check, CheckCircle2, CloudSun, Download, Flame, History, Pencil, Phone, Plus, Undo2, X, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -9,7 +10,6 @@ import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/page";
 import { DatePicker, Select } from "@/components/ui/pickers";
 import { Modal, inputCls } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { SuggestInput } from "@/components/employees/suggest-input";
 import { HelpTip, InfoTip } from "@/components/ui/help-tip";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -210,9 +210,12 @@ export function HotClientDialog({ open, client, people, onClose, onDone, title }
         <Field label="Customer name"><input aria-label="Customer name" value={d.name} onChange={(e) => set("name", e.target.value)} className={inputCls} placeholder="e.g. Rahul Shah" /></Field>
         <Field label="Contact number"><input aria-label="Contact number" type="tel" inputMode="tel" value={d.phone} onChange={(e) => set("phone", e.target.value)} className={inputCls} placeholder="10-digit mobile" /></Field>
         <Field label="Project" optional>
-          <SuggestInput label="Project" value={d.project} onChange={(v) => set("project", v)} placeholder="Search Builder Data or type any"
-            suggestions={(projects.data ?? []).map((p) => ({ value: p.name, note: "" }))} empty="No match. Your text will be saved as is."
-            pinned={[{ value: RESALE, note: "Not a builder project" }]} />
+          {/* From Lists only (plus "Resale property"); an old name not in Lists stays until changed. */}
+          <Select variant="field" ariaLabel="Project" value={d.project} onChange={(v) => set("project", v)} placeholder="Choose a project"
+            options={[{ value: "", label: "No project" }, { value: RESALE, label: RESALE, hint: "Not a listed project" },
+              ...(d.project && d.project !== RESALE && !(projects.data ?? []).some((p) => p.name === d.project) ? [{ value: d.project, label: d.project, hint: "Not in Lists" }] : []),
+              ...(projects.data ?? []).map((p) => ({ value: p.name, label: p.name }))]} />
+          <span className="mt-1 block text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</span>
           {d.project.trim() === RESALE && (
             <input aria-label="Property / location (optional)" value={d.resaleNote} onChange={(e) => set("resaleNote", e.target.value)}
               className={cn(inputCls, "mt-2")} placeholder="Property / location (optional), e.g. 3BHK, Chandkheda" />

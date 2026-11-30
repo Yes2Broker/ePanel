@@ -1,4 +1,5 @@
-export type Department = "Sales" | "Tech" | "HR" | "Admin" | "Management";
+/** A department name from Lists (any name; logic uses departmentRole). */
+export type Department = string;
 export type Role = "Employee" | "HR" | "Admin";
 export type EmploymentStatus = "Active" | "Inactive";
 
@@ -15,6 +16,8 @@ export interface Employee {
   manager: string;
   status: EmploymentStatus;
   weekOff: number | null; // ISO weekday 1 = Monday ... 7 = Sunday; null = no weekly off
+  /** Lists ids (null = old text not in Lists yet) and the department's fixed meaning (sales / tech / hr / admin / management). */
+  departmentId?: string | null; designationId?: string | null; departmentRole?: string;
 }
 
 export const MODULE_KEYS = [
@@ -27,6 +30,7 @@ export const MODULE_KEYS = [
   "leave",
   "assist",
   "leaderboard",
+  "lists",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -472,15 +476,23 @@ export const SV_TYPES = ["First visit", "Revisit", "Closure meeting", "Booking",
 export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
 export interface SvMeta {
   manager: boolean; myGroupId: string | null; leaderOf: string | null; groups: SvGroup[];
-  localities: string[]; builderProjects: string[]; employees: { id: string; name: string; groupId: string | null }[];
+  employees: { id: string; name: string; groupId: string | null }[];
 }
 export interface SvVisit {
   id: string; groupId: string | null; group: string; date: string; doneById: string | null; doneBy: string;
-  customer: string; mobile: string; phoneVisible: boolean; locality: string; projects: string[]; source: string; type: string; remarks: string; canEdit: boolean;
+  customer: string; mobile: string; phoneVisible: boolean; locationId: string | null; locality: string; projectIds: string[]; projects: string[];
+  sourceId: string | null; source: string; typeId: string | null; type: string; typeRole: string; notInLists: string[]; remarks: string; canEdit: boolean;
 }
 export interface SvRowInput {
   id?: string; date: string; doneById: string | null; doneByName: string; customer: string; mobile: string;
-  locality: string; projects: string[]; source: string; type: string; remarks: string;
+  locationId: string | null; projectIds: string[]; sourceId: string | null; typeId: string | null; remarks: string;
 }
-export type SvLookup = Record<string, { last: { id: string; date: string; doneBy: string; group: string }; visits: { id: string; date: string; projects: string[] }[] }>;
+export type SvLookup = Record<string, { last: { id: string; date: string; doneBy: string; group: string }; visits: { id: string; date: string; projectIds: string[] }[] }>;
 export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; projects: { id: string | null; name: string }[] }
+
+// Lists (supabase/lists.sql): the one source of names.
+export const LIST_KINDS = ["project", "location", "source", "visit_type", "department", "designation"] as const;
+export type ListKind = (typeof LIST_KINDS)[number];
+export interface ListItem { id: string; name: string; active: boolean; role: string | null; used?: number }
+export type ListOptions = Record<ListKind, ListItem[]>;
+export interface ListPage { items: ListItem[]; unlinked: { name: string; used: number }[] }

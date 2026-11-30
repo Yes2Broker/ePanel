@@ -11,15 +11,20 @@ import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { cleanMobile, dayLabel, showMobile } from "@/lib/site-visits";
 import { cn, todayISO } from "@/lib/utils";
-import { rowNotes, rowProblem, toInput, VisitFields, type Draft } from "@/components/site-visits/fields";
-import { projectOptions } from "@/components/site-visits/add-visits";
-import { SV_SOURCES, SV_TYPES, type SvLookup, type SvMeta, type SvVisit } from "@/types";
+import { projectChoices, rowNotes, rowProblem, toInput, VisitFields, type Draft } from "@/components/site-visits/fields";
+import { NotInLists } from "@/components/ui/not-in-lists";
+import { useListOptions } from "@/lib/lists";
+import type { SvLookup, SvMeta, SvVisit } from "@/types";
 
 const all = (label: string, xs: string[]) => [{ value: "", label }, ...xs.map((x) => ({ value: x, label: x }))];
+// By the visit type's fixed meaning (Lists), so renames keep their colour.
 const TYPE_CHIP: Record<string, string> = {
-  "First visit": "bg-brand-soft text-brand", Revisit: "bg-status-warningBg text-status-warning",
-  Booking: "bg-status-successBg text-status-success", "Closure meeting": "bg-surface text-ink", Rent: "bg-surface text-ink-muted",
+  first: "bg-brand-soft text-brand", revisit: "bg-status-warningBg text-status-warning",
+  booking: "bg-status-successBg text-status-success", closure: "bg-surface text-ink", rent: "bg-surface text-ink-muted",
 };
+const chip = (v: SvVisit) => TYPE_CHIP[v.typeRole] ?? "bg-surface text-ink-muted";
+/** A value that is old text, not in Lists. */
+const old = (v: SvVisit, name: string) => !!name && v.notInLists.includes(name);
 
 export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvMeta; visits: SvVisit[] | null; loading: boolean; error: string; reload: () => void }) {
   const toast = useToast();
@@ -40,8 +45,8 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
   }, [rows, f]);
   const month = todayISO().slice(0, 7);
   const counts = [
-    ["Total", shown.length], ["First visits", shown.filter((v) => v.type === "First visit").length],
-    ["Revisits", shown.filter((v) => v.type === "Revisit").length], ["Bookings this month", shown.filter((v) => v.type === "Booking" && v.date.startsWith(month)).length],
+    ["Total", shown.length], ["First visits", shown.filter((v) => v.typeRole === "first").length],
+    ["Revisits", shown.filter((v) => v.typeRole === "revisit").length], ["Bookings this month", shown.filter((v) => v.typeRole === "booking" && v.date.startsWith(month)).length],
   ] as const;
 
   const exportXlsx = async () => {
@@ -74,8 +79,8 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
         {meta.manager && <Select value={f.group} onChange={(v) => set({ group: v })} ariaLabel="Filter by group" options={all("All groups", uniq(rows.map((v) => v.group)))} />}
         <Select value={f.person} onChange={(v) => set({ person: v })} ariaLabel="Filter by person" options={all("Everyone", uniq(rows.map((v) => v.doneBy)))} />
         <Select value={f.project} onChange={(v) => set({ project: v })} ariaLabel="Filter by project" options={all("All projects", uniq(rows.flatMap((v) => v.projects)))} />
-        <Select value={f.source} onChange={(v) => set({ source: v })} ariaLabel="Filter by source" options={all("All sources", [...SV_SOURCES])} />
-        <Select value={f.type} onChange={(v) => set({ type: v })} ariaLabel="Filter by type" options={all("All types", [...SV_TYPES])} />
+        <Select value={f.source} onChange={(v) => set({ source: v })} ariaLabel="Filter by source" options={all("All sources", uniq(rows.map((v) => v.source)))} />
+        <Select value={f.type} onChange={(v) => set({ type: v })} ariaLabel="Filter by type" options={all("All types", uniq(rows.map((v) => v.type)))} />
         <DatePicker value={f.from} onChange={(v) => set({ from: v })} max={f.to || undefined} ariaLabel="From date" placeholder="From" />
         <DatePicker value={f.to} onChange={(v) => set({ to: v })} min={f.from || undefined} ariaLabel="To date" placeholder="To" />
         {Object.values(f).some(Boolean) && <button type="button" onClick={() => setF({ group: "", person: "", project: "", source: "", type: "", from: "", to: "", q: "" })} className="min-h-10 px-2 text-sm font-medium text-brand">Clear</button>}
@@ -96,10 +101,10 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                     <td className="px-3 py-2.5">{v.doneBy}{meta.manager && <span className="block text-xs text-ink-faint">{v.group}</span>}</td>
                     <td className="px-3 py-2.5"><button type="button" onClick={() => setHistory(v)} className="text-left font-medium text-ink underline-offset-2 hover:underline">{v.customer}</button></td>
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums" data-mobile>{showMobile(v.mobile)}</td>
-                    <td className="px-3 py-2.5 text-ink-muted">{v.locality}</td>
-                    <td className="px-3 py-2.5 text-ink-muted">{v.projects.join(", ")}</td>
-                    <td className="px-3 py-2.5 text-ink-muted">{v.source}</td>
-                    <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", TYPE_CHIP[v.type])}>{v.type}</span></td>
+                    <td className="px-3 py-2.5 text-ink-muted">{v.locality}{old(v, v.locality) && <NotInLists />}</td>
+                    <td className="px-3 py-2.5 text-ink-muted">{v.projects.map((p, i) => <span key={p}>{i > 0 && ", "}{p}{old(v, p) && <NotInLists />}</span>)}</td>
+                    <td className="px-3 py-2.5 text-ink-muted">{v.source}{old(v, v.source) && <NotInLists />}</td>
+                    <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", chip(v))}>{v.type}</span>{old(v, v.type) && <NotInLists />}</td>
                     <td className="max-w-[14rem] px-3 py-2.5 text-ink-muted">{v.remarks}</td>
                     <td className="whitespace-nowrap px-2 py-1.5"><Actions v={v} onEdit={setEditing} onDelete={setDeleting} /></td>
                   </tr>
@@ -119,7 +124,8 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                 </div>
                 <p className="mt-1.5 text-sm tabular-nums text-ink" data-mobile>{showMobile(v.mobile)}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className={cn("rounded-full px-2 py-0.5 font-medium", TYPE_CHIP[v.type])}>{v.type}</span>
+                  <span className={cn("rounded-full px-2 py-0.5 font-medium", chip(v))}>{v.type}</span>
+                  {v.notInLists.length > 0 && <NotInLists />}
                   {v.source && <span className="rounded-full bg-surface px-2 py-0.5 text-ink-muted">{v.source}</span>}
                 </div>
                 {(v.projects.length > 0 || v.locality) && <p className="mt-1.5 break-words text-sm text-ink-muted">{[v.projects.join(", "), v.locality].filter(Boolean).join(" · ")}</p>}
@@ -177,9 +183,11 @@ function HistoryModal({ visit, onClose }: { visit: SvVisit | null; onClose: () =
 function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvVisit; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const group = meta.groups.find((g) => g.id === visit.groupId);
+  const lists = useListOptions();
   const [d, setD] = useState<Draft>({
     key: visit.id, id: visit.id, date: visit.date, doneById: visit.doneById, doneByName: visit.doneById ? "" : visit.doneBy, other: !visit.doneById,
-    customer: visit.customer, mobile: visit.mobile, locality: visit.locality, projects: visit.projects, source: visit.source, type: visit.type, remarks: visit.remarks, typeTouched: true,
+    customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId,
+    remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists,
   });
   const [lookup, setLookup] = useState<SvLookup>({});
   const m = cleanMobile(d.mobile);
@@ -197,7 +205,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   return (
     <Modal open onClose={onClose} title="Edit visit" subtitle={group.name} size="lg"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
-      <VisitFields d={d} group={group} localities={meta.localities} projects={projectOptions(meta, group.id)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
+      <VisitFields d={d} group={group} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
     </Modal>
   );
 }

@@ -35,7 +35,7 @@ language sql stable set search_path = public, private as $$
   select e.id, e.name, coalesce(e.designation, ''), coalesce(sum(r.done), 0)::int, coalesce(sum(r.tokens), 0)::int
   from employees e
   left join sales_reports r on r.employee_id = e.id and r.deleted_at is null and r.report_date between p_from and p_to
-  where e.status = 'Active' and e.department = 'Sales'
+  where e.status = 'Active' and private.dept_role(e) = 'sales'
   group by e.id, e.name, e.designation
 $$;
 
@@ -223,7 +223,7 @@ begin
       'closures', (select target from leaderboard_goals where month = v_from and category = 'closures')),
     'canSetGoal', v_me.role = 'Admin',
     'winners', private.lb_winners_json(v_from, v_me.id),
-    'racing', v_me.department = 'Sales',
+    'racing', coalesce(private.dept_role(v_me) = 'sales', false),
     -- Hall of fame: the last 12 announced months.
     'hall', coalesce((select jsonb_agg(jsonb_build_object('month', to_char(m.month, 'YYYY-MM'), 'winners', private.lb_winners_json(m.month, v_me.id)) order by m.month desc)
                       -- Only months that crowned someone (a month with no winners is skipped).

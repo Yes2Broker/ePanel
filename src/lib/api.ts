@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange,
 } from "@/types";
 
@@ -116,6 +116,11 @@ export const api = {
   employeeAssets: (id: string) => rpc<{ sims: string[]; emails: string[] }>("employee_assets", { p_emp: id }),
   builderList: () => rpc<BuilderList>("builder_list"),
   // Site Visits register (separate from Daily Reports)
+  listOptions: () => rpc<ListOptions>("list_options"),
+  listsGet: (kind: ListKind) => rpc<ListPage>("lists_get", { p_kind: kind }),
+  listSave: (kind: ListKind, id: string | null, name: string) => rpc<string>("list_save", { p_kind: kind, p_id: id, p_name: name }),
+  listSetActive: (kind: ListKind, id: string, active: boolean) => rpc<void>("list_set_active", { p_kind: kind, p_id: id, p_active: active }),
+  listMerge: (kind: ListKind, from: string, into: string) => rpc<number>("list_merge", { p_kind: kind, p_from: from, p_into: into }),
   svMeta: () => rpc<SvMeta>("sv_meta"),
   svList: (from: string | null, to: string | null) => rpc<SvVisit[]>("sv_visits_list", { p_from: from, p_to: to }),
   svHistory: (visitId: string) => rpc<SvVisit[]>("sv_history", { p_visit: visitId }),

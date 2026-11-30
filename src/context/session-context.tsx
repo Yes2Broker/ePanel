@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useRouter } from "next/navigation";
 import { Employee, Permissions, SavedDashboard } from "@/types";
 import { clearApiCache } from "@/lib/use-api";
+import { clearListOptions } from "@/lib/lists";
 import { api, ApiError, setSessionExpiredHandler, setSessionToken } from "@/lib/api";
 import { forgetDevice } from "@/lib/push-client";
 
@@ -59,7 +60,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const apply = useCallback((next: StoredSession | null) => {
     // A different (or no) user: nothing cached for the last one may show.
-    if (!next || next.token !== readStored()?.token) clearApiCache();
+    if (!next || next.token !== readStored()?.token) { clearApiCache(); clearListOptions(); }
     setSessionToken(next?.token ?? null);
     writeStored(next);
     setSession(next);

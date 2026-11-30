@@ -105,6 +105,7 @@ export default function AdminPermissionsPage() {
                 <div className="space-y-1">
                   {MODULES.map((m) => {
                     const adminOnly = !!m.adminOnly && employee.role !== "Admin";
+                    const managerOnly = !!m.managerOnly && employee.role === "Employee";
                     return (
                     <div key={m.key}>
                       <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl px-3 py-2.5 hover:bg-surface">
@@ -112,8 +113,9 @@ export default function AdminPermissionsPage() {
                           {m.label}
                           {isComingSoon(m) && <span className="ml-2"><ComingSoonBadge /></span>}
                           {adminOnly && <span className="ml-2 text-xs text-ink-faint">Admin only</span>}
+                          {managerOnly && <span className="ml-2 text-xs text-ink-faint">HR / Admin only</span>}
                         </span>
-                        <Toggle checked={!isComingSoon(m) && !!permissions.data?.[m.key]} disabled={permissions.loading || isComingSoon(m) || adminOnly} onChange={(v) => toggle(m.key, v)} label={m.label} />
+                        <Toggle checked={!isComingSoon(m) && !managerOnly && !!permissions.data?.[m.key]} disabled={permissions.loading || isComingSoon(m) || adminOnly || managerOnly} onChange={(v) => toggle(m.key, v)} label={m.label} />
                       </div>
                       {m.key === "soleSelling" && !isComingSoon(m) && permissions.data?.soleSelling && selectedId && (
                         <SoleSellingProjects employeeId={selectedId} />

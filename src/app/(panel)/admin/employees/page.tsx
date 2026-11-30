@@ -14,7 +14,9 @@ import { EmployeeFormDialog, EmployeeFormValues } from "@/components/employees/e
 import { ResetPasswordDialog } from "@/components/employees/reset-password-dialog";
 import { copyLoginDetails } from "@/lib/login-details";
 import { useSession } from "@/context/session-context";
-import { DEPARTMENTS, ROLES, weekOffLabel } from "@/lib/constants";
+import { ROLES, weekOffLabel } from "@/lib/constants";
+import { useListOptions } from "@/lib/lists";
+import { NotInLists } from "@/components/ui/not-in-lists";
 import { Employee } from "@/types";
 import { formatINR, formatDate } from "@/lib/utils";
 import { api, errorMessage } from "@/lib/api";
@@ -24,6 +26,7 @@ import { BulkPhotos, RemoveOwnPhoto } from "@/components/employees/default-photo
 
 export default function AdminEmployeesPage() {
   const { user } = useSession();
+  const lists = useListOptions();
   const toast = useToast();
   const { data, loading, error: loadError, reload } = useApi(() => api.listEmployees());
   const employees = data ?? [];
@@ -111,7 +114,7 @@ export default function AdminEmployeesPage() {
             className="min-h-11 w-full rounded-pill border border-surface-border bg-white py-2 pl-8 pr-3 text-base focus:outline-none focus:ring-2 focus:ring-brand sm:min-h-10 sm:w-60 sm:text-sm" />
         </div>
         <Select ariaLabel="Department" value={deptFilter} onChange={setDeptFilter} className="col-span-2 sm:col-auto"
-          options={[{ value: "All", label: "All departments" }, ...DEPARTMENTS.map((d) => ({ value: d, label: d }))]} />
+          options={[{ value: "All", label: "All departments" }, ...Array.from(new Set([...(lists?.department ?? []).map((d) => d.name), ...(data ?? []).map((e) => e.department)])).sort().map((d) => ({ value: d, label: d }))]} />
         <Select ariaLabel="Role" value={roleFilter} onChange={setRoleFilter}
           options={[{ value: "All", label: "All roles" }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
         <Select ariaLabel="Status" value={statusFilter} onChange={setStatusFilter}
@@ -128,7 +131,7 @@ export default function AdminEmployeesPage() {
                 <Avatar name={e.name} id={e.id} />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-medium text-ink">{e.name}</p>
-                  <p className="break-words text-xs text-ink-faint">{e.id} · {e.department}</p>
+                  <p className="break-words text-xs text-ink-faint">{e.id} · {e.department}{e.departmentId === null && <NotInLists />}</p>
                   <p className="text-xs text-ink-faint">{e.role}{e.designation ? ` · ${e.designation}` : ""}</p>
                 </div>
                 <StatusPill status={e.status} />
@@ -175,9 +178,9 @@ export default function AdminEmployeesPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-2 py-2.5 text-ink-muted">{e.department}</td>
+                  <td className="px-2 py-2.5 text-ink-muted">{e.department}{e.departmentId === null && <NotInLists />}</td>
                   <td className="px-2 py-2.5 text-ink-muted">{e.role}</td>
-                  <td className="hidden px-2 py-2.5 text-ink-muted xl:table-cell">{e.designation}</td>
+                  <td className="hidden px-2 py-2.5 text-ink-muted xl:table-cell">{e.designation}{e.designation && e.designationId === null && <NotInLists />}</td>
                   <td className="px-2 py-2.5"><StatusPill status={e.status} /></td>
                   <td className="px-2 py-2.5">
                     <div className="flex justify-end gap-1">

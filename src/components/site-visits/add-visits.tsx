@@ -9,14 +9,9 @@ import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { cleanMobile } from "@/lib/site-visits";
 import { todayISO } from "@/lib/utils";
-import { blankDraft, rowNotes, rowProblem, toInput, VisitFields, type Draft } from "@/components/site-visits/fields";
+import { blankDraft, projectChoices, rowNotes, rowProblem, toInput, typeIdOf, VisitFields, type Draft } from "@/components/site-visits/fields";
+import { useListOptions } from "@/lib/lists";
 import type { SvLookup, SvMeta } from "@/types";
-
-export const projectOptions = (meta: SvMeta, groupId: string | null) => {
-  const g = meta.groups.find((x) => x.id === groupId);
-  const seen = new Set<string>();
-  return [...(g?.projects.map((p) => p.name) ?? []), ...meta.builderProjects].filter((p) => { const k = p.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-};
 
 /** Leader (or HR/Admin): many rows at once, then Save all. */
 export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void }) {
@@ -25,12 +20,15 @@ export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void
   const monthStart = `${today.slice(0, 7)}-01`;
   const [groupId, setGroupId] = useState<string>(meta.leaderOf ?? (meta.manager ? meta.groups[0]?.id ?? "" : ""));
   const group = meta.groups.find((g) => g.id === groupId);
-  const [rows, setRows] = useState<Draft[]>(() => [blankDraft(today)]);
+  const lists = useListOptions();
+  const first = typeIdOf(lists, "first"), revisit = typeIdOf(lists, "revisit");
+  const [rows, setRows] = useState<Draft[]>(() => [blankDraft(today, lists)]);
+  useEffect(() => { if (first) setRows((rs) => rs.map((r) => (r.typeId ? r : { ...r, typeId: first }))); }, [first]);
   const [lookup, setLookup] = useState<SvLookup>({});
   const asked = useRef(new Set<string>());
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
-  const projects = useMemo(() => projectOptions(meta, groupId), [meta, groupId]);
+  const projects = useMemo(() => projectChoices(meta, lists, groupId), [meta, lists, groupId]);
 
   // Look up each new 10-digit number once; a first-time row then becomes "Revisit" (unless the type was changed by hand).
   const mobiles = rows.map((r) => cleanMobile(r.mobile)).filter((m): m is string => !!m);
@@ -41,18 +39,19 @@ export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void
     api.svLookup(want).then((res) => setLookup((l) => ({ ...l, ...res }))).catch(() => want.forEach((m) => asked.current.delete(m)));
   }, [want.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setRows((rs) => rs.some((r) => !r.typeTouched && r.type === "First visit" && lookup[cleanMobile(r.mobile) ?? ""])
-      ? rs.map((r) => (!r.typeTouched && r.type === "First visit" && lookup[cleanMobile(r.mobile) ?? ""] ? { ...r, type: "Revisit" } : r)) : rs);
+    if (!revisit) return;
+    setRows((rs) => rs.some((r) => !r.typeTouched && r.typeId === first && lookup[cleanMobile(r.mobile) ?? ""])
+      ? rs.map((r) => (!r.typeTouched && r.typeId === first && lookup[cleanMobile(r.mobile) ?? ""] ? { ...r, typeId: revisit } : r)) : rs);
   }, [lookup, mobiles.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (key: string, p: Partial<Draft>) => setRows((rs) => rs.map((r) => {
     if (r.key !== key) return r;
     const n = { ...r, ...p };
     // A changed number starts again from "First visit" unless the type was picked by hand.
-    if (p.mobile !== undefined && !n.typeTouched && cleanMobile(p.mobile) !== cleanMobile(r.mobile)) n.type = lookup[cleanMobile(p.mobile) ?? ""] ? "Revisit" : "First visit";
+    if (p.mobile !== undefined && !n.typeTouched && cleanMobile(p.mobile) !== cleanMobile(r.mobile)) n.typeId = lookup[cleanMobile(p.mobile) ?? ""] && revisit ? revisit : first;
     return n;
   }));
-  const addRow = () => setRows((rs) => [...rs, { ...blankDraft(rs[rs.length - 1]?.date || today), doneById: rs[rs.length - 1]?.doneById ?? null }]);
+  const addRow = () => setRows((rs) => [...rs, { ...blankDraft(rs[rs.length - 1]?.date || today, lists), doneById: rs[rs.length - 1]?.doneById ?? null }]);
 
   const saveAll = async () => {
     setTried(true);
@@ -63,7 +62,7 @@ export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void
     try {
       const n = await api.svSave(group.id, rows.map(toInput), false);
       toast(`${n} visit${n === 1 ? "" : "s"} saved.`);
-      setRows([blankDraft(today)]); setTried(false); setLookup({}); asked.current.clear();
+      setRows([blankDraft(today, lists)]); setTried(false); setLookup({}); asked.current.clear();
       onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
@@ -83,7 +82,7 @@ export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void
             const p = tried ? rowProblem(r, monthStart) : null;
             return (
               <Card key={r.key} className={p ? "p-4 ring-1 ring-status-danger" : "p-4"}>
-                <VisitFields d={r} index={i + 1} group={group} localities={meta.localities} projects={projects} minDate={monthStart}
+                <VisitFields d={r} index={i + 1} group={group} lists={lists} projects={projects} minDate={monthStart}
                   notes={rowNotes(r, lookup, rows)} onChange={(x) => patch(r.key, x)}
                   onRemove={rows.length > 1 ? () => setRows((rs) => rs.filter((x) => x.key !== r.key)) : undefined} />
                 {p && <p className="mt-2 text-xs font-medium text-status-danger">Row {i + 1}: {p}.</p>}

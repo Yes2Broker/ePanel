@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { ChipsInput } from "@/components/site-visits/fields";
+import { NOT_IN_LIST_NOTE, pickable, useListOptions } from "@/lib/lists";
 import type { SvGroup, SvMeta } from "@/types";
 
 /** HR / Admin: groups (name, leader, members, projects). */
@@ -59,7 +60,8 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
   const [name, setName] = useState(group?.name ?? "");
   const [leaderId, setLeaderId] = useState(group?.leaderId ?? "");
   const [members, setMembers] = useState<string[]>(group?.members.map((m) => m.id) ?? []);
-  const [projects, setProjects] = useState<string[]>(group?.projects.map((p) => p.name) ?? []);
+  const lists = useListOptions();
+  const [projects, setProjects] = useState<string[]>(group?.projects.map((p) => p.id).filter((x): x is string => !!x) ?? []);
   const [q, setQ] = useState("");
   const [saving, setSaving] = useState(false);
   const groupName = (id: string | null) => meta.groups.find((g) => g.id === id)?.name;
@@ -70,7 +72,7 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
     try {
       await api.svGroupSave({
         id: group?.id, name: name.trim(), leaderId, memberIds: Array.from(new Set([leaderId, ...members].filter(Boolean))),
-        projects: projects.map((p) => ({ id: group?.projects.find((x) => x.name === p)?.id ?? null, name: p })),
+        projects: projects.map((id) => ({ id, name: lists?.project.find((p) => p.id === id)?.name ?? "" })),
       });
       toast(group ? "Group saved." : "Group added."); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
@@ -103,7 +105,8 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
         </div>
         <div>
           <span className="mb-1.5 block text-xs font-medium text-ink-muted">Projects</span>
-          <ChipsInput label="Group projects" value={projects} onChange={setProjects} options={meta.builderProjects} placeholder="Pick from Builder Data or type" />
+          <ChipsInput label="Group projects" value={projects} onChange={setProjects} options={pickable(lists, "project", projects)} all={lists?.project} placeholder="Search projects in Lists" />
+          <span className="mt-1 block text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</span>
         </div>
       </div>
     </Modal>
