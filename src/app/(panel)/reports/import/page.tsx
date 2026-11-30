@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: one-off import of uploaded CSV files; choices are re-made from the file.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";

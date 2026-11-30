@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: group switcher only; the visit forms keep drafts.
 
 import { useState } from "react";
 import { MapPin } from "lucide-react";

@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: search and filters only; the employee form (employee-form-dialog.tsx) keeps drafts.
 
 import { useMemo, useState } from "react";
 import { Search, Plus, Eye, Pencil, KeyRound, Copy } from "lucide-react";
@@ -10,12 +11,13 @@ import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
 import { ErrorBanner, Loading, PageHeader, tableHeadCls } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
-import { EmployeeFormDialog, EmployeeFormValues } from "@/components/employees/employee-form-dialog";
+import { EmployeeFormDialog, EmployeeFormValues, employeeDraftKey } from "@/components/employees/employee-form-dialog";
 import { ResetPasswordDialog } from "@/components/employees/reset-password-dialog";
 import { copyLoginDetails } from "@/lib/login-details";
 import { useSession } from "@/context/session-context";
 import { ROLES, weekOffLabel } from "@/lib/constants";
 import { useListOptions } from "@/lib/lists";
+import { dropDraft } from "@/lib/drafts";
 import { NotInLists } from "@/components/ui/not-in-lists";
 import { Employee } from "@/types";
 import { formatINR, formatDate } from "@/lib/utils";
@@ -68,6 +70,7 @@ export default function AdminEmployeesPage() {
         toast(`${data.name} added. Share their password with them directly.`);
         if (photo) await uploadPhoto(data.id, "default", photo).catch((e) => toast(`Saved, but the photo didn't upload: ${errorMessage(e)}`, "error"));
       }
+      dropDraft(user?.id, employeeDraftKey(editing?.id));
       setDialogOpen(false);
       setEditing(null);
       reload();

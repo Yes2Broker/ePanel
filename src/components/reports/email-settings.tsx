@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useState } from "react";
 import { Bell, Clock, Mail, MapPin, Send } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -64,12 +65,15 @@ export function EmailSettings() {
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
 
-  useEffect(() => { if (data) setText(data.join("\n")); }, [data]);
+  // Drafts: the recipients being typed stay until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft("report-email-recipients", text, setText);
+  useEffect(() => { if (data && !draft.saved) setText(data.join("\n")); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     setSaving(true);
     try {
       const saved = await api.setReportEmailRecipients(text.split(/[\s,;]+/).filter(Boolean));
+      draft.clear();
       setText(saved.join("\n"));
       toast("Recipients saved.");
     } catch (err) {
@@ -147,7 +151,7 @@ export function EmailSettings() {
         <p className="text-sm text-ink-faint">Every day at {timeLabel(time.data ?? "22:00")} (India time) one email goes out for the Normal report and one for each active sole selling project, with Daily, WTD and MTD tables.</p>
         <ErrorBanner message={error} onRetry={reload} />
         {loading && !data ? <Loading /> : (
-          <>
+          <DraftForm draft={draft} className="space-y-3">
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} aria-label="Recipient email addresses, one per line"
               className="w-full rounded-xl border border-surface-border px-3.5 py-2.5 font-mono text-sm focus:border-brand-dark focus:outline-none focus:ring-2 focus:ring-brand" />
             <p className="text-xs text-ink-faint">One address per line.</p>
@@ -155,7 +159,7 @@ export function EmailSettings() {
               <PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save recipients"}</PrimaryButton>
               <SecondaryButton onClick={test} disabled={sending}><Send className="h-3.5 w-3.5" /> {sending ? "Sending…" : "Send test email now"}</SecondaryButton>
             </div>
-          </>
+          </DraftForm>
         )}
       </Card>
     </div>

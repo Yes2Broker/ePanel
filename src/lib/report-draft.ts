@@ -3,10 +3,10 @@
  * typed is ever lost: while typing, when the report date changes, when the
  * person leaves the page or the phone reloads it. One draft per filer +
  * person + report (type / project) + date, or per report when editing.
- * Removed after a successful submit, and after 3 days.
+ * Removed ONLY after a successful submit, a confirmed "Clear" / discard, or
+ * Ctrl+Shift+R (drafts.tsx clears this prefix for the filer too). No expiry.
  */
 const PREFIX = "y2b-report-draft:";
-const MAX_AGE = 3 * 24 * 3600 * 1000;
 
 export function reportDraftKey(k: { filer?: string | null; employee: string; type: string; project?: string | null; date: string; reportId?: string | null }) {
   return k.reportId
@@ -19,7 +19,7 @@ export function loadDraft<T>(key: string): T | null {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const d = JSON.parse(raw) as { savedAt: number; data: T };
-    if (!d?.savedAt || Date.now() - d.savedAt > MAX_AGE) { localStorage.removeItem(key); return null; }
+    if (!d || !("data" in d)) return null;
     return d.data;
   } catch { return null; }
 }
@@ -32,15 +32,8 @@ export function removeDraft(key: string) {
   try { localStorage.removeItem(key); } catch { /* ignore */ }
 }
 
-/** Drop drafts older than 3 days. */
-export function purgeOldDrafts() {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(PREFIX)) loadDraft(k);
-    }
-  } catch { /* ignore */ }
-}
+/** Kept for callers: drafts no longer expire (they're removed only by submit, Clear or Ctrl+Shift+R). */
+export function purgeOldDrafts() { /* nothing expires */ }
 
 /**
  * The typed values moved to another report date. The next form uses it to skip

@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: sign-in (no employee yet) and a password, which is never stored.
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";

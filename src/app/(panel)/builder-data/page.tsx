@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: search and filters only; the project form (builder/project-form.tsx) keeps drafts.
 
 import { useEffect, useMemo, useState } from "react";
 import { Building2, Copy, Download, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";

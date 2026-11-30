@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: image file picker only.
 
 import { useRef, useState } from "react";
 import { Images, Trash2 } from "lucide-react";

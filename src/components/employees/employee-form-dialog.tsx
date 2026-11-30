@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useState } from "react";
 import { Modal, Field, inputCls } from "@/components/ui/modal";
 import { DatePicker, Select } from "@/components/ui/pickers";
@@ -30,6 +31,8 @@ const EMPTY: FormState = {
   department: "", departmentId: null, designation: "", designationId: null, role: "Employee", manager: "", status: "Active", weekOff: 7, password: "", simId: "", emailId: "",
 };
 
+export const employeeDraftKey = (id?: string | null) => `employee:${id ?? "new"}`;
+
 export function EmployeeFormDialog({
   open, onClose, onSave, initial, saving, canAssignAdmin, employees,
 }: { open: boolean; onClose: () => void; onSave: (data: EmployeeFormValues) => void; initial: Employee | null; saving?: boolean; canAssignAdmin: boolean;
@@ -57,6 +60,8 @@ export function EmployeeFormDialog({
     };
     if (open) api.assetsList().then((a) => setIdle({ sims: pickable(a.sims), emails: pickable(a.emails) })).catch(() => setIdle(null));
   }, [initial, open]);
+  // Drafts (never the password or salary): kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(open ? employeeDraftKey(initial?.id) : null, form, setForm, { omit: ["password", "salary", "simId", "emailId"] });
   const [idle, setIdle] = useState<{ sims: Asset[]; emails: Asset[] } | null>(null);
   // The listed item the field now holds (typed values that aren't listed are just text).
   const digits = form.mobile.replace(/\D/g, "");
@@ -77,6 +82,7 @@ export function EmployeeFormDialog({
         }}
         className="space-y-4"
       >
+        <DraftForm draft={draft}>
         <DefaultPhotoField employee={initial ? { id: initial.id, name: initial.name } : null} name={form.name} pending={photo} onPending={setPhoto} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Full Name"><input required value={form.name} onChange={(e) => set("name", e.target.value)} className={inputCls} /></Field>
@@ -144,6 +150,7 @@ export function EmployeeFormDialog({
             {saving ? "Saving…" : initial ? "Save changes" : "Add employee"}
           </PrimaryButton>
         </div>
+        </DraftForm>
       </form>
     </Modal>
   );

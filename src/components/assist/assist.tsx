@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, CalendarCheck, CalendarOff, Check, Copy, FileText, MapPin, Sparkles, SquarePen, ThumbsDown, ThumbsUp, X } from "lucide-react";
@@ -109,6 +110,8 @@ function AssistChat({ open, onClose, side }: { open: boolean; onClose: () => voi
   const storeKey = `y2b-assist-${user?.id}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
+  // Drafts: an unsent question stays until sent, Clear, or Ctrl+Shift+R.
+  const draft = useDraft("assist-question", input, setInput);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -137,7 +140,7 @@ function AssistChat({ open, onClose, side }: { open: boolean; onClose: () => voi
     if (!question || busy) return;
     const next: Msg[] = [...msgs, { role: "user", content: question }];
     setMsgs([...next, { role: "assistant", content: "" }]);
-    setInput("");
+    setInput(""); draft.clear();
     setBusy(true);
     setStatus("");
     const update = (fn: (m: Msg) => Msg) => setMsgs((all) => [...all.slice(0, -1), fn(all[all.length - 1])]);
@@ -297,14 +300,14 @@ function AssistChat({ open, onClose, side }: { open: boolean; onClose: () => voi
               {remaining === 0 ? "You've used today's 30 questions. Back tomorrow." : `${remaining} question${remaining === 1 ? "" : "s"} left today`}
             </p>
           )}
-          <div className="flex items-end gap-2 rounded-[1.75rem] border border-surface-border bg-white py-1.5 pl-4 pr-1.5 shadow-[0_4px_20px_rgba(15,23,42,0.08)] focus-within:border-brand/50">
+          <DraftForm draft={draft} hint={false} className="flex items-end gap-2 rounded-[1.75rem] border border-surface-border bg-white py-1.5 pl-4 pr-1.5 shadow-[0_4px_20px_rgba(15,23,42,0.08)] focus-within:border-brand/50">
             <textarea ref={field} value={input} onChange={(e) => setInput(e.target.value)} rows={1} maxLength={1000} aria-label="Ask Y2B Assist" disabled={remaining === 0}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input); } }}
               placeholder={remaining === 0 ? "Back tomorrow" : "Ask anything…"}
               className="max-h-[140px] flex-1 resize-none bg-transparent py-2 text-base leading-6 text-ink placeholder:text-ink-faint focus:outline-none sm:text-sm" />
             <button type="submit" disabled={busy || !input.trim() || remaining === 0} aria-label="Send"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-white transition disabled:bg-surface-border disabled:text-ink-faint"><ArrowUp className="h-5 w-5" /></button>
-          </div>
+          </DraftForm>
           <p className="mt-1.5 text-center text-[11px] text-ink-faint">AI can make mistakes. Check important numbers.</p>
         </form>
       </div>

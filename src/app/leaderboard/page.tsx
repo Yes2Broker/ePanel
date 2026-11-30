@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -481,12 +482,14 @@ function TeamGoal({ month, cat, team, goal, canEdit, onSaved }: {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(editing ? `lb-goal:${month}:${cat}` : null, value, setValue);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setEditing(false); }, [month, cat]);
   const pct = goal ? Math.round((team / goal) * 100) : 0;   // can pass 100%: the bar just stays full
   const save = async (target: number | null) => {
     setBusy(true);
-    try { await api.leaderboardGoalSet(month, cat, target); toast(target ? "Team goal saved." : "Team goal removed."); setEditing(false); onSaved(); }
+    try { await api.leaderboardGoalSet(month, cat, target); draft.clear(); toast(target ? "Team goal saved." : "Team goal removed."); setEditing(false); onSaved(); }
     catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
   return (
@@ -500,7 +503,7 @@ function TeamGoal({ month, cat, team, goal, canEdit, onSaved }: {
         )}
       </div>
       {editing ? (
-        <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); const n = Number(value); if (!Number.isInteger(n) || n <= 0) return toast("Enter a whole number above 0.", "error"); save(n); }}>
+        <DraftForm draft={draft}><form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); const n = Number(value); if (!Number.isInteger(n) || n <= 0) return toast("Enter a whole number above 0.", "error"); save(n); }}>
           <label className="block text-sm text-white/80">{monthLong(month)} target ({UNIT[cat][1]})
             <input type="number" inputMode="numeric" min={1} step={1} value={value} onChange={(e) => setValue(e.target.value)} aria-label={`Team goal for ${UNIT[cat][1]}`}
               className="mt-1 block min-h-11 w-full rounded-xl border border-white/20 bg-white/10 px-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-[#7FB2FF]" autoFocus />
@@ -510,7 +513,7 @@ function TeamGoal({ month, cat, team, goal, canEdit, onSaved }: {
             <button type="button" onClick={() => setEditing(false)} className="lb-btn">Cancel</button>
             {goal != null && <button type="button" disabled={busy} onClick={() => save(null)} className="lb-btn ml-auto">Remove goal</button>}
           </div>
-        </form>
+        </form></DraftForm>
       ) : goal == null ? (
         <p className="mt-2 text-sm text-white/65">No team goal for {UNIT[cat][1]} this month. Use the pencil to set one.</p>
       ) : (

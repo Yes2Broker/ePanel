@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Modal, Field, inputCls } from "@/components/ui/modal";
@@ -44,6 +45,8 @@ export function ProjectForm({ initial, list, onClose, onSaved }: { initial: Buil
     return () => m.removeEventListener("change", on);
   }, []);
   const [newLoc, setNewLoc] = useState("");
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields(`builder:${initial?.id ?? "new"}`, { p: [p, setP], rows: [rows, setRows] });
   const set = (patch: Partial<typeof p>) => setP((x) => ({ ...x, ...patch }));
   const setRow = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -71,6 +74,7 @@ export function ProjectForm({ initial, list, onClose, onSaved }: { initial: Buil
     setBusy(true);
     try {
       await api.builderSave(initial?.id ?? null, { ...p, possession: p.possession ? `${p.possession}-01` : "", units: rows.map(({ key: _key, ...r }) => r) });
+      draft.clear();
       toast(initial ? "Project updated." : "Project added.");
       onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
@@ -103,7 +107,7 @@ export function ProjectForm({ initial, list, onClose, onSaved }: { initial: Buil
         <SecondaryButton onClick={onClose}>Cancel</SecondaryButton>
         <PrimaryButton onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</PrimaryButton>
       </div>}>
-      <div className="space-y-8">
+      <DraftForm draft={draft} className="space-y-8">
         <section className="space-y-4">
           <h3 className="text-base font-semibold text-ink">Project</h3>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -217,7 +221,7 @@ export function ProjectForm({ initial, list, onClose, onSaved }: { initial: Buil
             </Field></div>
           </div>
         </section>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

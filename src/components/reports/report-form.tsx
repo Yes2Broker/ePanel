@@ -1,4 +1,5 @@
 "use client";
+// Drafts: uses report-draft.ts (same rules as lib/drafts.tsx: kept until submit, Clear or Ctrl+Shift+R). useDraft-compatible.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock } from "lucide-react";
@@ -295,7 +296,7 @@ export function ReportForm({
       {restored && (
         <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-brand-soft px-4 py-2.5 text-sm text-brand">
           <span>Draft restored</span>
-          <button type="button" onClick={discard} className="font-medium underline underline-offset-2">Discard</button>
+          <button type="button" onClick={() => { if (window.confirm("Clear what you typed in this report?")) discard(); }} className="font-medium underline underline-offset-2">Clear</button>
         </div>
       )}
 

@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: only password fields here, and passwords are never stored.
 
 import { useEffect, useState } from "react";
 import { Camera, Lock } from "lucide-react";

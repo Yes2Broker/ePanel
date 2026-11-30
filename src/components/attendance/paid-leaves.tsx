@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft, type Draft } from "@/lib/drafts";
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -30,6 +31,8 @@ export function PaidLeaves() {
   const list = useApi(() => api.paidLeaves(month), [month]);
   const people = useApi(() => api.listEmployees(), []);
   const [form, setForm] = useState<{ id: string | null; data: PaidLeaveInput } | null>(null);
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(form ? `paid-leave:${form.id ?? "new"}` : null, form, setForm);
   const [deleting, setDeleting] = useState<PaidLeave | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,6 +44,7 @@ export function PaidLeaves() {
     setBusy(true);
     try {
       await api.savePaidLeave(form.id, form.data);
+      draft.clear();
       toast(form.id ? "Paid leave updated." : "Paid leave added.");
       setForm(null);
       list.reload();
@@ -103,7 +107,7 @@ export function PaidLeaves() {
         </Card>
       )}
 
-      {form && <PaidLeaveForm form={form} setForm={setForm} employees={people.data ?? []} busy={busy} onSave={save} />}
+      {form && <PaidLeaveForm form={form} setForm={setForm} employees={people.data ?? []} busy={busy} onSave={save} draft={draft} />}
       {deleting && (
         <Modal open onClose={() => setDeleting(null)} title="Delete paid leave?" size="sm"
           footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setDeleting(null)}>Cancel</SecondaryButton>
@@ -115,9 +119,9 @@ export function PaidLeaves() {
   );
 }
 
-function PaidLeaveForm({ form, setForm, employees, busy, onSave }: {
+function PaidLeaveForm({ form, setForm, employees, busy, onSave, draft }: {
   form: { id: string | null; data: PaidLeaveInput }; setForm: (f: { id: string | null; data: PaidLeaveInput } | null) => void;
-  employees: Employee[]; busy: boolean; onSave: () => void;
+  employees: Employee[]; busy: boolean; onSave: () => void; draft: Draft<unknown>;
 }) {
   const d = form.data;
   const set = (patch: Partial<PaidLeaveInput>) => setForm({ ...form, data: { ...d, ...patch } });
@@ -133,7 +137,7 @@ function PaidLeaveForm({ form, setForm, employees, busy, onSave }: {
     <Modal open onClose={() => setForm(null)} title={form.id ? "Edit paid leave" : "Add paid leave"} size="md"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setForm(null)}>Cancel</SecondaryButton>
         <PrimaryButton onClick={onSave} disabled={busy || !d.reason.trim() || !d.from}>{busy ? "Saving…" : "Save"}</PrimaryButton></div>}>
-      <div className="space-y-4">
+      <DraftForm draft={draft} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="From"><DatePicker variant="field" value={d.from} onChange={(v) => set({ from: v, to: d.to < v ? v : d.to })} ariaLabel="From" /></Field>
           <Field label="To"><DatePicker variant="field" value={d.to} min={d.from} onChange={(v) => set({ to: v })} ariaLabel="To" /></Field>
@@ -170,7 +174,7 @@ function PaidLeaveForm({ form, setForm, employees, busy, onSave }: {
           </div>
         </Field>
         <p className="text-xs text-ink-muted">Weekly offs are skipped. &quot;All employees&quot; and departments mean whoever is working here on that day, so later joiners are added for future dates.</p>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

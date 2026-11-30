@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: switches save the moment they are clicked.
 
 import { Download, Lock } from "lucide-react";
 import { Card } from "@/components/ui/card";

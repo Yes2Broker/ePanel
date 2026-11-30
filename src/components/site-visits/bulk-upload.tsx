@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { DraftForm, useDraftFields } from "@/lib/drafts";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileUp, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton, Toggle } from "@/components/ui/button";
@@ -44,6 +45,9 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
   };
 
   const [json, setJson] = useState<Record<string, unknown>[] | null>(null);
+  // Drafts: the uploaded rows (and file name) stay until saved, Clear, or Ctrl+Shift+R; the preview is rebuilt from them.
+  const draft = useDraftFields(`sv-bulk:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], file: [file, setFile], json: [json, setJson], skipDup: [skipDup, setSkipDup] });
+  useEffect(() => { if (json && !rows && !busy) void clean(json).then(setRows).catch(() => undefined); }, [json]); // eslint-disable-line react-hooks/exhaustive-deps
   const read = async (f: File) => {
     setBusy(true); setFile(f.name);
     try {
@@ -51,7 +55,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true, raw: f.name.toLowerCase().endsWith(".csv") });
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const j = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "", raw: true });
-      setJson(j);
+      draft.touch(); setJson(j);
       setRows(await clean(j));
     } catch (e) { toast(`Couldn't read the file: ${errorMessage(e)}`, "error"); setRows(null); } finally { setBusy(false); }
   };
@@ -172,8 +176,10 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       valid.forEach((r) => byGroup.set(r.group!.id, [...(byGroup.get(r.group!.id) ?? []), r.row]));
       for (const [g, list] of Array.from(byGroup)) for (let i = 0; i < list.length; i += 200) saved += await api.svSave(g, list.slice(i, i + 200), true);
       toast(`${saved} visit${saved === 1 ? "" : "s"} saved.`);
+      draft.clear();
       setRows(bad.length ? bad : null);
       if (!bad.length) setFile("");
+      if (!bad.length) setJson(null);
       onSaved();
     } catch (e) { toast(`${saved ? `${saved} saved, then: ` : ""}${errorMessage(e)}`, "error"); } finally { setBusy(false); }
   };
@@ -187,7 +193,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
   const typeNames = Object.fromEntries((lists?.visit_type ?? []).map((t) => [t.id, t.name]));
   const count = (s: Status) => (rows ?? []).filter((r) => r.status === s).length;
   return (
-    <div className="space-y-3">
+    <DraftForm draft={draft} className="space-y-3">
       <Card className="space-y-3 p-4">
         <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}.</p>
         <div className="flex flex-wrap items-center gap-2">
@@ -241,6 +247,6 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
           </div>
         </>
       )}
-    </div>
+    </DraftForm>
   );
 }

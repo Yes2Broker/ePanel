@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import { NOT_IN_LIST_NOTE } from "@/lib/lists";
 import { useEffect, useMemo, useState } from "react";
@@ -154,6 +155,8 @@ export function HotClientDialog({ open, client, people, onClose, onDone, title }
       resaleNote: client.project?.startsWith("Resale – ") ? client.project.slice("Resale – ".length) : "", expectedDate: client.expectedDate, remarks: client.remarks, employeeId: client.employeeId, temperature: client.temperature ?? "Hot" } : blank);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, client]);
+  // Drafts: what was typed stays until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(open ? `hot-client:${client?.id ?? "new"}` : null, d, setD);
   const set = (k: keyof Draft, v: string) => setD((x) => ({ ...x, [k]: v }));
   const today = todayISO();
 
@@ -182,13 +185,13 @@ export function HotClientDialog({ open, client, people, onClose, onDone, title }
       if (Object.keys(input).length === 1) return onClose();
     } else if (people) input.employeeId = d.employeeId;
     setBusy(true);
-    try { await onDone(input); onClose(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { await onDone(input); draft.clear(); onClose(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
   return (
     <Modal open={open} onClose={onClose} title={title ?? (client ? "Edit client" : "Add hot / warm client")} size="sm"
       footer={<PrimaryButton onClick={save} disabled={busy} className="w-full justify-center py-2.5">{busy ? "Saving…" : client ? "Save" : "Add client"}</PrimaryButton>}>
-      <div className="space-y-3">
+      <DraftForm draft={draft} className="space-y-3">
         {error && <p role="alert" className="rounded-xl bg-status-dangerBg px-3 py-2 text-sm text-status-danger">{error}</p>}
         <Field label={<span className="inline-flex items-center gap-0.5">Lead type <InfoTip label="What do Hot and Warm mean?" text={<>Hot: {HELP.Hot}<br />Warm: {HELP.Warm}</>} /></span>}>
           <div role="radiogroup" aria-label="Lead type" className="grid grid-cols-2 gap-2">
@@ -225,7 +228,7 @@ export function HotClientDialog({ open, client, people, onClose, onDone, title }
           <DatePicker variant="field" ariaLabel="Expected closure date" value={d.expectedDate} onChange={(v) => set("expectedDate", v)} min={today} />
         </Field>
         <Field label="Remarks" optional><textarea aria-label="Remarks" rows={2} value={d.remarks} onChange={(e) => set("remarks", e.target.value)} className={inputCls} placeholder="e.g. Site visit done, waiting for loan" /></Field>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

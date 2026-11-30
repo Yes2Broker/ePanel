@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useEffect, useMemo, useState } from "react";
 import { Paperclip, X, CalendarClock, UserRoundCheck } from "lucide-react";
 import { Modal, Field, inputCls } from "@/components/ui/modal";
@@ -63,6 +64,8 @@ export function ApplyLeave({ open, onClose, onDone }: { open: boolean; onClose: 
     if (!open) return;
     setStart(today); setEnd(today); setHalf(""); setReason(""); setFile(null); setChoices({});
   }, [open, today]);
+  // Drafts (not the attached file): kept until sent, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields(open ? "leave-apply" : null, { start: [start, setStart], end: [end, setEnd], half: [half, setHalf], reason: [reason, setReason], choices: [choices, setChoices] });
 
   const single = !!half;
   const effEnd = single ? start : end;
@@ -108,6 +111,7 @@ export function ApplyLeave({ open, onClose, onDone }: { open: boolean; onClose: 
         visits: (preview?.visits ?? []).map((v) => ({ visitId: v.id, action: choices[v.id].action, date: choices[v.id].date || null, to: choices[v.id].to || null })),
       });
       toast(app.status === "Approved" ? "Leave added (approved)." : "Leave request sent for approval.");
+      draft.clear();
       onDone();
       onClose();
     } catch (err) {
@@ -126,7 +130,7 @@ export function ApplyLeave({ open, onClose, onDone }: { open: boolean; onClose: 
         <SecondaryButton className="justify-center" onClick={onClose}>Cancel</SecondaryButton>
         <PrimaryButton className="justify-center" disabled={!ready || sending} onClick={send}>{sending ? "Sending…" : "Send request"}</PrimaryButton>
       </div>}>
-      <div className="space-y-4">
+      <DraftForm draft={draft} className="space-y-4">
         {/* Dates */}
         <div className={cn("grid gap-3", !single && "grid-cols-2")}>
           <Field label={single ? "Date" : "From"}>
@@ -215,7 +219,7 @@ export function ApplyLeave({ open, onClose, onDone }: { open: boolean; onClose: 
             </label>
           )}
         </div>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

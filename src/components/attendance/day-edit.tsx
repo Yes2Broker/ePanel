@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useState } from "react";
 import { Modal, Field, inputCls } from "@/components/ui/modal";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
@@ -30,6 +31,8 @@ export function DayEdit({ target, onClose, onSaved }: { target: EditTarget | nul
     const settable = d && d.edited && ["Present", "Absent", "Weekoff", "Paid Leave"].includes(d.status) ? d.status : "";
     setForm({ in: d?.in ?? "", out: d?.out ?? "", status: settable, remark: d?.note && d.edited ? d.note : "" });
   }, [target]);
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(target ? `att-day:${target.employeeId}:${target.date}` : null, form, setForm);
 
   const noTimes = form.status === "Absent" || form.status === "Weekoff" || form.status === "Paid Leave";
   const hhmm = (t: string) => !t || /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
@@ -40,6 +43,7 @@ export function DayEdit({ target, onClose, onSaved }: { target: EditTarget | nul
     try {
       const d = await api.attSetDay({ employeeId: target.employeeId, date: target.date, in: noTimes ? "" : form.in, out: noTimes ? "" : form.out, status: form.status, remark: form.remark });
       toast(`Saved ${target.name} · ${formatDate(target.date)}.`);
+      draft.clear();
       onSaved(d);
       onClose();
     } catch (err) {
@@ -56,7 +60,7 @@ export function DayEdit({ target, onClose, onSaved }: { target: EditTarget | nul
         <PrimaryButton className="justify-center" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save"}</PrimaryButton>
       </div>}>
       {target && (
-        <div className="space-y-4">
+        <DraftForm draft={draft} className="space-y-4">
           {target.day && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm">
               <AttPill status={target.day.status} />
@@ -79,7 +83,7 @@ export function DayEdit({ target, onClose, onSaved }: { target: EditTarget | nul
           </Field>
           <p className="text-xs text-ink-faint">Late, Late Half and Short Day are worked out again after saving. Uploads never overwrite a day edited here.</p>
           <DayChanges employeeId={target.employeeId} date={target.date} />
-        </div>
+        </DraftForm>
       )}
     </Modal>
   );

@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: ticks save the moment they are clicked.
 
 import Link from "next/link";
 import { useToast } from "@/components/ui/toast";

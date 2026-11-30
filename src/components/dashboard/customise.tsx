@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: switches / order save the moment they change.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, LayoutDashboard, SlidersHorizontal } from "lucide-react";

@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useState } from "react";
 import { Plus, Pencil, Check, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -18,11 +19,14 @@ export function ProjectsPanel() {
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Drafts: the add / rename boxes keep what was typed until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields("report-projects", { name: [name, setName], editing: [editing, setEditing] });
 
   const save = async (id: string | null, newName: string, status: Project["status"] | null, done?: string) => {
     setBusy(true);
     try {
       await api.saveProject(id, newName, status);
+      draft.clear();
       toast(done ?? "Saved.");
       setEditing(null);
       setName("");
@@ -35,7 +39,7 @@ export function ProjectsPanel() {
   };
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <DraftForm draft={draft} className="max-w-2xl space-y-4">
       <Card className="p-4">
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(null, name, null, `${name.trim()} added.`); }} className="flex gap-2">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name" aria-label="New project name"
@@ -76,6 +80,6 @@ export function ProjectsPanel() {
           </ul>
         )}
       </Card>
-    </div>
+    </DraftForm>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useState } from "react";
 import { Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -73,6 +74,8 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
     setProjects((ps) => (v ? [...ps, id] : ps.filter((x) => x !== id)));
   };
   const [saving, setSaving] = useState(false);
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields(`sv-group:${group?.id ?? "new"}`, { name: [name, setName], leaderId: [leaderId, setLeaderId], members: [members, setMembers], allProjects: [allProjects, setAllProjects], projects: [projects, setProjects] });
   const groupName = (id: string | null) => meta.groups.find((g) => g.id === id)?.name;
   // Many groups per person: just a note.
   const elsewhere = (e: { groupIds?: string[] }) => (e.groupIds ?? []).filter((g) => g !== group?.id).map(groupName).filter(Boolean).join(", ") || undefined;
@@ -84,13 +87,13 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
         id: group?.id, name: name.trim(), leaderId, memberIds: Array.from(new Set([leaderId, ...members].filter(Boolean))), allProjects,
         projects: allProjects ? [] : projects.map((id) => ({ id, name: lists?.project.find((p) => p.id === id)?.name ?? "" })),
       });
-      toast(group ? "Group saved." : "Group added."); onSaved();
+      draft.clear(); toast(group ? "Group saved." : "Group added."); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   return (
     <Modal open onClose={onClose} title={group ? `Edit ${group.name}` : "Add group"} size="lg"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving || !name.trim() || !leaderId}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
-      <div className="space-y-4">
+      <DraftForm draft={draft} className="space-y-4">
         <Field label="Group name"><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} aria-label="Group name" /></Field>
         <div>
           <span className="mb-1.5 block text-xs font-medium text-ink-muted">Leader</span>
@@ -127,7 +130,7 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
           </div>
           <span className="mt-1 block text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</span>
         </div>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

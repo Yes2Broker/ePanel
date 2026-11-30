@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: switches save the moment they are clicked.
 
 import { useState } from "react";
 import { Send } from "lucide-react";

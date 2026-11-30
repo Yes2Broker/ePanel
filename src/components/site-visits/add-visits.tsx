@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Save } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -23,6 +24,8 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
   const lists = useListOptions();
   const first = typeIdOf(lists, "first"), revisit = typeIdOf(lists, "revisit");
   const [rows, setRows] = useState<Draft[]>(() => [blankDraft(today, lists)]);
+  // Drafts: every typed row stays until "Save all" succeeds, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields(`sv-add:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], rows: [rows, setRows] });
   useEffect(() => { if (first) setRows((rs) => rs.map((r) => (r.typeId ? r : { ...r, typeId: first }))); }, [first]);
   const [lookup, setLookup] = useState<SvLookup>({});
   const asked = useRef(new Set<string>());
@@ -62,14 +65,14 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
     try {
       const n = await api.svSave(group.id, rows.map(toInput), false);
       toast(`${n} visit${n === 1 ? "" : "s"} saved.`);
-      setRows([blankDraft(today, lists)]); setTried(false); setLookup({}); asked.current.clear();
+      draft.clear(); setRows([blankDraft(today, lists)]); setTried(false); setLookup({}); asked.current.clear();
       onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
 
   if (!group && !meta.manager) return null;
   return (
-    <div className="space-y-3">
+    <DraftForm draft={draft} className="space-y-3">
       {meta.manager && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink-muted">Group</span>
@@ -95,6 +98,6 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
           </div>
         </>
       )}
-    </div>
+    </DraftForm>
   );
 }

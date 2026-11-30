@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft, useDraftFields } from "@/lib/drafts";
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import { useState } from "react";
 import { AlertTriangle, Paperclip, History, Check, X } from "lucide-react";
@@ -135,7 +136,7 @@ export function LeaveCard({ a, showPerson, onChange }: { a: LeaveApplication; sh
         </div>
       </div>
 
-      <ReasonDialog
+      <ReasonDialog draftKey={`leave-reject:${a.id}`}
         open={rejecting} title="Reject leave" label="Reason (shown to the employee)" action="Reject" busy={busy}
         onClose={() => setRejecting(false)}
         onSubmit={async (note) => { if (await run(() => api.leaveDecide(a.id, false, note), "Leave rejected.")) setRejecting(false); }}
@@ -149,19 +150,21 @@ export function LeaveCard({ a, showPerson, onChange }: { a: LeaveApplication; sh
   );
 }
 
-function ReasonDialog({ open, title, label, action, busy, onClose, onSubmit }: {
-  open: boolean; title: string; label: string; action: string; busy: boolean; onClose: () => void; onSubmit: (note: string) => void;
+function ReasonDialog({ open, title, label, action, busy, onClose, onSubmit, draftKey }: {
+  open: boolean; title: string; label: string; action: string; busy: boolean; onClose: () => void; onSubmit: (note: string) => void; draftKey: string;
 }) {
   const [note, setNote] = useState("");
+  // Drafts: kept until done, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(open ? draftKey : null, note, setNote);
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm"
       footer={<div className="grid grid-cols-2 gap-2">
         <SecondaryButton className="justify-center" onClick={onClose}>Back</SecondaryButton>
-        <PrimaryButton className="justify-center" disabled={busy || !note.trim()} onClick={() => onSubmit(note.trim())}>{action}</PrimaryButton>
+        <PrimaryButton className="justify-center" disabled={busy || !note.trim()} onClick={() => { const n = note.trim(); draft.clear(); onSubmit(n); }}>{action}</PrimaryButton>
       </div>}>
-      <Field label={label}>
+      <DraftForm draft={draft}><Field label={label}>
         <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={cn(inputCls, "min-h-24")} autoFocus />
-      </Field>
+      </Field></DraftForm>
     </Modal>
   );
 }
@@ -173,15 +176,17 @@ function CancelDialog({ a, mode, busy, onClose, onSubmit }: {
   const lastDay = a.dayList.length ? a.dayList[a.dayList.length - 1].date : a.end;
   const [from, setFrom] = useState(today < a.start ? a.start : today);
   const [note, setNote] = useState("");
+  // Drafts: kept until done, Clear, or Ctrl+Shift+R.
+  const draft = useDraftFields(mode ? `leave-cancel:${a.id}:${mode}` : null, { from: [from, setFrom], note: [note, setNote] });
   return (
     <Modal open={!!mode} onClose={onClose} title={mode === "rest" ? "Cancel remaining days" : "Cancel leave"} size="sm"
       footer={<div className="grid grid-cols-2 gap-2">
         <SecondaryButton className="justify-center" onClick={onClose}>Back</SecondaryButton>
-        <PrimaryButton className="justify-center" disabled={busy} onClick={() => onSubmit(mode === "rest" ? from : null, note.trim())}>
+        <PrimaryButton className="justify-center" disabled={busy} onClick={() => { draft.clear(); onSubmit(mode === "rest" ? from : null, note.trim()); }}>
           {mode === "rest" ? "Cancel these days" : "Cancel leave"}
         </PrimaryButton>
       </div>}>
-      <div className="space-y-3">
+      <DraftForm draft={draft} className="space-y-3">
         <p className="text-sm text-ink-muted">{rangeLabel(a)} · {daysLabel(a.days)}</p>
         {mode === "rest" && (
           <Field label="Cancel from (this day and after)">
@@ -191,7 +196,7 @@ function CancelDialog({ a, mode, busy, onClose, onSubmit }: {
         <Field label="Note (optional)">
           <input value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
         </Field>
-      </div>
+      </DraftForm>
     </Modal>
   );
 }

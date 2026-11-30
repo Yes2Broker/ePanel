@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: image file picker / crop only.
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, Trash2 } from "lucide-react";

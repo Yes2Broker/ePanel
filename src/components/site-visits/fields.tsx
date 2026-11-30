@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: field components; the forms that use them (add-visits, visits-list edit) keep drafts.
 
 import { useEffect, useId, useRef, useState } from "react";
 import { History, AlertTriangle, Trash2, X } from "lucide-react";

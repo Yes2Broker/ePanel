@@ -1,3 +1,4 @@
+import { DraftShortcut } from "@/lib/drafts";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SessionProvider } from "@/context/session-context";
@@ -36,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SessionProvider>
           <PreferencesProvider>
-            <ToastProvider><PwaProvider>{children}</PwaProvider></ToastProvider>
+            <DraftShortcut /><ToastProvider><PwaProvider>{children}</PwaProvider></ToastProvider>
           </PreferencesProvider>
         </SessionProvider>
       </body>

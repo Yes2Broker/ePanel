@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: month picker and filters only.
 
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import { useMemo, useState } from "react";

@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, GitMerge, ListChecks, Pencil, Plus, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -49,6 +50,8 @@ function ListTab({ kind, one }: { kind: ListKind; one: string }) {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [edit, setEdit] = useState<{ id: string | null; name: string } | null>(null);
+  // Drafts: the add / rename box keeps what was typed until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(edit ? `lists:${kind}:${edit.id ?? "new"}` : null, edit, setEdit as (v: unknown) => void);
   const [merge, setMerge] = useState<{ from: ListItem; into: ListItem } | null>(null);
   const [busy, setBusy] = useState(false);
   const items = useMemo(() => page.data?.items ?? [], [page.data]);
@@ -62,7 +65,7 @@ function ListTab({ kind, one }: { kind: ListKind; one: string }) {
     const clash = items.find((i) => norm(i.name) === norm(name) && i.id !== edit.id);
     if (clash) return toast(`"${clash.name}" is already in the list.`, "error");
     setBusy(true);
-    try { await api.listSave(kind, edit.id, name); toast(edit.id ? "Renamed." : `${name} added.`); setEdit(null); done(); }
+    try { await api.listSave(kind, edit.id, name); toast(edit.id ? "Renamed." : `${name} added.`); draft.clear(); setEdit(null); done(); }
     catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
   const setActive = async (i: ListItem, v: boolean) => {
@@ -143,10 +146,10 @@ function ListTab({ kind, one }: { kind: ListKind; one: string }) {
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? `Rename ${one}` : `Add ${one}`} size="sm"
         footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setEdit(null)}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={busy || !edit?.name.trim()}>{busy ? "Saving…" : "Save"}</PrimaryButton></div>}>
-        <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <DraftForm draft={draft}><form onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <input autoFocus value={edit?.name ?? ""} onChange={(e) => setEdit((x) => x && { ...x, name: e.target.value })} aria-label="Name" className={inputCls} />
           {edit?.id && <p className="mt-2 text-xs text-ink-faint">The new name shows everywhere this {one} is used.</p>}
-        </form>
+        </form></DraftForm>
       </Modal>
       <Modal open={!!merge} onClose={() => setMerge(null)} title="Merge?" size="sm"
         footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setMerge(null)}>Cancel</SecondaryButton><PrimaryButton onClick={doMerge} disabled={busy}>{busy ? "Merging…" : "Merge"}</PrimaryButton></div>}>

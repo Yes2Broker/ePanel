@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useMemo, useState } from "react";
 import { History, Pencil, Plus, Search, Smartphone, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -32,6 +33,8 @@ export default function AssetsPage() {
   const list = useApi(() => api.assetsList(), []);
   const people = useApi(() => api.listEmployees(), []);
   const [form, setForm] = useState<{ id: string | null; data: AssetInput } | null>(null);
+  // Drafts: the add / edit form keeps what was typed until saved, Clear, or Ctrl+Shift+R (search / filters are not drafts).
+  const draft = useDraft(form ? `asset:${kind}:${form.id ?? "new"}` : null, form, setForm);
   const [assigning, setAssigning] = useState<Asset | null>(null);
   const [deleting, setDeleting] = useState<Asset | null>(null);
   const [history, setHistory] = useState<Asset | null>(null);
@@ -110,8 +113,8 @@ export default function AssetsPage() {
         <Modal open onClose={() => setForm(null)} title={`${form.id ? "Edit" : "Add"} ${k.one}`} size="md"
           footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setForm(null)}>Cancel</SecondaryButton>
             <PrimaryButton disabled={busy || !form.data.label.trim() || (form.data.status === "Assigned" && !form.data.employeeId)}
-              onClick={() => run(() => api.assetSave(kind, form.id, form.data), form.id ? "Saved." : `${k.one === "SIM" ? "SIM" : "Email"} added.`, () => setForm(null))}>Save</PrimaryButton></div>}>
-          <div className="grid gap-4 sm:grid-cols-2">
+              onClick={() => run(() => api.assetSave(kind, form.id, form.data), form.id ? "Saved." : `${k.one === "SIM" ? "SIM" : "Email"} added.`, () => { draft.clear(); setForm(null); })}>Save</PrimaryButton></div>}>
+          <DraftForm draft={draft} className="grid gap-4 sm:grid-cols-2">
             <Field label={k.field}>
               <input value={form.data.label} onChange={(e) => setForm({ ...form, data: { ...form.data, label: e.target.value } })} className={inputCls}
                 inputMode={kind === "sim" ? "numeric" : "email"} maxLength={kind === "sim" ? 14 : 120} placeholder={kind === "sim" ? "10-digit number" : "name@company.com"} />
@@ -123,7 +126,7 @@ export default function AssetsPage() {
               <Field label="Assigned since"><DatePicker variant="field" value={form.data.since} max={todayISO()} onChange={(v) => setForm({ ...form, data: { ...form.data, since: v } })} /></Field>
             </>}
             <div className="sm:col-span-2"><Field label="Note"><input value={form.data.note} onChange={(e) => setForm({ ...form, data: { ...form.data, note: e.target.value } })} maxLength={200} className={inputCls} /></Field></div>
-          </div>
+          </DraftForm>
           {kind === "email" && <p className="mt-3 text-xs text-ink-muted">Passwords are never stored here.</p>}
         </Modal>
       )}

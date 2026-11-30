@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: switches save the moment they are clicked; the search box is a filter.
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";

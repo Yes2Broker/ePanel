@@ -1,5 +1,7 @@
 "use client";
+// Filters / search here are not drafts; the edit popup below keeps one.
 
+import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useMemo, useState } from "react";
 import { Download, MapPin, Pencil, Search, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -189,6 +191,8 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
     customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId,
     remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists,
   });
+  // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
+  const draft = useDraft(`sv-edit:${visit.id}`, d, setD);
   const [lookup, setLookup] = useState<SvLookup>({});
   const m = cleanMobile(d.mobile);
   useEffect(() => { if (m) api.svLookup([m]).then(setLookup).catch(() => undefined); }, [m]);
@@ -198,14 +202,16 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
     const p = rowProblem(d);
     if (p) return toast(`${p[0].toUpperCase()}${p.slice(1)}.`, "error");
     setSaving(true);
-    try { await api.svSave(group.id, [toInput(d)], false); toast("Visit updated."); onSaved(); } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
+    try { await api.svSave(group.id, [toInput(d)], false); draft.clear(); toast("Visit updated."); onSaved(); } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   if (!group) return null;
   const notes = rowNotes(d, lookup, []);
   return (
     <Modal open onClose={onClose} title="Edit visit" subtitle={group.name} size="lg"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
-      <VisitFields d={d} group={group} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
+      <DraftForm draft={draft}>
+        <VisitFields d={d} group={group} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
+      </DraftForm>
     </Modal>
   );
 }

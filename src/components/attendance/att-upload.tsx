@@ -1,4 +1,5 @@
 "use client";
+// draft-exempt: file upload and a month picker; nothing typed.
 
 import { useRef, useState } from "react";
 import { Download, FileUp, Trash2, TriangleAlert } from "lucide-react";

@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:drafts": "node scripts/check-drafts.mjs",
+    "test": "node scripts/check-drafts.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
