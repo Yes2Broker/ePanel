@@ -494,6 +494,6 @@ export interface SvGroupInput { id?: string; name: string; leaderId: string; mem
 // Lists (supabase/lists.sql): the one source of names.
 export const LIST_KINDS = ["project", "location", "source", "visit_type", "department", "designation"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
-export interface ListItem { id: string; name: string; active: boolean; role: string | null; used?: number }
+export interface ListItem { id: string; name: string; active: boolean; role: string | null; used?: number; /** Projects: usual Location (Lists id). */ locationId?: string | null }
 export type ListOptions = Record<ListKind, ListItem[]>;
 export interface ListPage { items: ListItem[]; unlinked: { name: string; used: number }[] }

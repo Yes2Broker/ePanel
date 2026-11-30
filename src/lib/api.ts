@@ -120,6 +120,7 @@ export const api = {
   listsGet: (kind: ListKind) => rpc<ListPage>("lists_get", { p_kind: kind }),
   listSave: (kind: ListKind, id: string | null, name: string) => rpc<string>("list_save", { p_kind: kind, p_id: id, p_name: name }),
   listSetActive: (kind: ListKind, id: string, active: boolean) => rpc<void>("list_set_active", { p_kind: kind, p_id: id, p_active: active }),
+  listProjectSetLocation: (id: string, location: string | null) => rpc<void>("list_project_set_location", { p_id: id, p_location: location }),
   listMerge: (kind: ListKind, from: string, into: string) => rpc<number>("list_merge", { p_kind: kind, p_from: from, p_into: into }),
   svMeta: () => rpc<SvMeta>("sv_meta"),
   svList: (from: string | null, to: string | null) => rpc<SvVisit[]>("sv_visits_list", { p_from: from, p_to: to }),

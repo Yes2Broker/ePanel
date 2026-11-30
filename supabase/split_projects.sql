@@ -99,7 +99,7 @@ begin
         (select count(*) from hot_clients where list_project_id = p_id)
       + (select count(*) from sv_group_projects where list_project_id = p_id)
       + (select count(*) from sv_visits where p_id = any (project_ids))
-    when 'location' then (select count(*) from sv_visits where location_id = p_id)
+    when 'location' then (select count(*) from sv_visits where location_id = p_id) + (select count(*) from lists_projects where location_id = p_id)
     when 'source' then (select count(*) from sv_visits where source_id = p_id)
     when 'visit_type' then (select count(*) from sv_visits where type_id = p_id)
     when 'department' then (select count(*) from employees where department_id = p_id)
@@ -115,7 +115,7 @@ begin
   return jsonb_build_object(
     'items', coalesce(case when p_kind = 'project' then
         (select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'active', p.status = 'Active', 'role', null,
-           'used', private.list_used('project', p.id)) order by lower(p.name)) from lists_projects p)
+           'used', private.list_used('project', p.id), 'locationId', p.location_id) order by lower(p.name)) from lists_projects p)
       else
         (select jsonb_agg(jsonb_build_object('id', li.id, 'name', li.name, 'active', li.active, 'role', li.role,
            'used', private.list_used(li.kind, li.id)) order by lower(li.name)) from list_items li where li.kind = p_kind)
@@ -208,7 +208,9 @@ begin
       raise exception 'Both "%" and "%" are built in; rename one instead.', a.name, b.name using errcode = '22023';
     end if;
     case p_kind
-      when 'location' then update sv_visits set location_id = p_into where location_id = p_from;
+      when 'location' then
+        update sv_visits set location_id = p_into where location_id = p_from;
+        update lists_projects set location_id = p_into where location_id = p_from;
       when 'source' then update sv_visits set source_id = p_into where source_id = p_from;
       when 'visit_type' then update sv_visits set type_id = p_into where type_id = p_from;
       when 'department' then
@@ -229,7 +231,7 @@ language plpgsql stable security definer set search_path = public, private as $$
 begin
   perform private.session_employee(p_token);
   return jsonb_build_object(
-    'project', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', status = 'Active', 'role', null) order by lower(name)) from lists_projects), '[]'::jsonb),
+    'project', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', status = 'Active', 'role', null, 'locationId', location_id) order by lower(name)) from lists_projects), '[]'::jsonb),
     'location', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by lower(name)) from list_items where kind = 'location'), '[]'::jsonb),
     'source', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by created_at, lower(name)) from list_items where kind = 'source'), '[]'::jsonb),
     'visit_type', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by created_at, lower(name)) from list_items where kind = 'visit_type'), '[]'::jsonb),

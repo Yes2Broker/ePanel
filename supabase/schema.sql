@@ -61,6 +61,8 @@ create table if not exists lists_projects (
   created_at timestamptz not null default now()
 );
 create unique index if not exists lists_projects_name_idx on lists_projects (lower(name));
+-- The project's usual Location (Lists), used to fill Location on Site Visits (project_location.sql).
+alter table lists_projects add column if not exists location_id uuid references list_items(id);
 alter table lists_projects enable row level security;
 revoke all on lists_projects from anon, authenticated;
 -- The text columns stay as the shown name (kept in step by lists.sql); the ids are the truth.

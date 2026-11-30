@@ -11,7 +11,8 @@ import { useToast } from "@/components/ui/toast";
 import { useSession } from "@/context/session-context";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import { refreshListOptions } from "@/lib/lists";
+import { pickable, refreshListOptions, useListOptions } from "@/lib/lists";
+import { Select } from "@/components/ui/pickers";
 import { cn } from "@/lib/utils";
 import type { ListItem, ListKind } from "@/types";
 
@@ -66,6 +67,11 @@ function ListTab({ kind, one }: { kind: ListKind; one: string }) {
   };
   const setActive = async (i: ListItem, v: boolean) => {
     try { await api.listSetActive(kind, i.id, v); toast(`${i.name} is ${v ? "active" : "inactive"}.`); done(); } catch (e) { toast(errorMessage(e), "error"); }
+  };
+  // Projects: the usual Location (fills Location on Site Visits).
+  const lists = useListOptions();
+  const setLocation = async (i: ListItem, loc: string | null) => {
+    try { await api.listProjectSetLocation(i.id, loc); toast(loc ? `${i.name}: location set.` : `${i.name}: location cleared.`); done(); } catch (e) { toast(errorMessage(e), "error"); }
   };
   const doMerge = async () => {
     if (!merge) return;
@@ -123,6 +129,10 @@ function ListTab({ kind, one }: { kind: ListKind; one: string }) {
                     <p className="text-xs text-ink-faint">{records(i.used ?? 0)}{i.role ? " · built in" : ""}</p>
                   </div>
                   <button type="button" onClick={() => setEdit({ id: i.id, name: i.name })} aria-label={`Rename ${i.name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-faint hover:bg-surface hover:text-ink"><Pencil className="h-4 w-4" /></button>
+                  {kind === "project" && (
+                    <Select value={i.locationId ?? ""} onChange={(v) => setLocation(i, v || null)} ariaLabel={`Location for ${i.name}`} placeholder="No location"
+                      className="w-32 sm:w-44" options={[{ value: "", label: "No location" }, ...pickable(lists, "location", [i.locationId]).map((l) => ({ value: l.id, label: l.name }))]} />
+                  )}
                   <Toggle checked={i.active} onChange={(v) => setActive(i, v)} label={`${i.name} active`} />
                 </li>
               );

@@ -66,7 +66,15 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all }
   );
 }
 
-export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[] }
+/** locAuto: Location was filled from the project (a later project pick may refill it; a hand pick never is). */
+export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[]; locAuto?: boolean }
+/** Picking projects: fill Location from the first picked project's Location when Location is empty
+ *  or was filled this way before (never over a hand-picked one). */
+export function withProjectLocation(d: Draft, projectIds: string[], o: ListOptions | null): Partial<Draft> {
+  const loc = o?.project.find((p) => p.id === projectIds[0])?.locationId ?? null;
+  if (loc && (!d.locationId || d.locAuto)) return { projectIds, locationId: loc, locAuto: true };
+  return { projectIds };
+}
 export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
 export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
@@ -130,8 +138,8 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
           {mobileBad && <p className="mt-1 text-xs text-status-danger">Enter a 10-digit number.</p>}
         </L>
         <L t="Location"><Select variant="field" value={d.locationId ?? ""} ariaLabel={label("Location")} placeholder="Choose" className="w-full"
-          options={[{ value: "", label: "None" }, ...opts("location", d.locationId)]} onChange={(v) => onChange({ locationId: v || null })} /></L>
-        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projectIds} onChange={(v) => onChange({ projectIds: v })} options={projects} all={lists?.project} placeholder="Search projects" /></L></div>
+          options={[{ value: "", label: "None" }, ...opts("location", d.locationId)]} onChange={(v) => onChange({ locationId: v || null, locAuto: false })} /></L>
+        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projectIds} onChange={(v) => onChange(withProjectLocation(d, v, lists))} options={projects} all={lists?.project} placeholder="Search projects" /></L></div>
         <L t="Source"><Select variant="field" value={d.sourceId ?? ""} ariaLabel={label("Source")} placeholder="Choose" className="w-full"
           options={[{ value: "", label: "None" }, ...opts("source", d.sourceId)]} onChange={(v) => onChange({ sourceId: v || null })} /></L>
         <L t="Visit type"><Select variant="field" value={d.typeId ?? ""} ariaLabel={label("Visit type")} className="w-full" options={opts("visit_type", d.typeId)} onChange={(v) => onChange({ typeId: v, typeTouched: true })} /></L>

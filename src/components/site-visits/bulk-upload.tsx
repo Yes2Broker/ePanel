@@ -121,10 +121,17 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
         const hit = find("project", p);
         if (hit) { if (!projectIds.includes(hit.id)) projectIds.push(hit.id); } else notListed("project", "Project", p);
       }
+      // Blank Location: the (first) project's usual Location from Lists.
+      let locationId = loc?.id ?? null;
+      if (!rawLoc && projectIds.length) {
+        const pl = lists.project.find((x) => x.id === projectIds[0])?.locationId;
+        const name = pl ? lists.location.find((l) => l.id === pl)?.name : undefined;
+        if (pl && name) { locationId = pl; fix(`Location filled from project: ${name}`); }
+      }
       return {
         n: i + 2, raw, notes, missing, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
         row: { date: date ?? "", doneById: member?.id ?? null, doneByName: "", customer, mobile: mobile ?? rawMob,
-          locationId: loc?.id ?? null, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim() },
+          locationId, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim() },
       };
     });
     // Repeats: already saved (same date, mobile, a project in common) or twice in this file. Blank type -> Revisit when seen before.
