@@ -109,10 +109,11 @@ export function Popover({ open, onClose, anchor, title, children, width, fit }: 
 export interface SelectOption { value: string; label: string; disabled?: boolean; hint?: string }
 
 export function Select({
-  value, onChange, options, placeholder = "Select…", ariaLabel, variant = "pill", disabled, invalid, className, title,
+  value, onChange, options, placeholder = "Select…", ariaLabel, variant = "pill", disabled, invalid, className, title, autoSingle = true,
 }: {
   value: string; onChange: (v: string) => void; options: SelectOption[]; placeholder?: string; ariaLabel?: string;
   variant?: Variant; disabled?: boolean; invalid?: boolean; className?: string; title?: string;
+  /** Exactly one option and nothing picked: pick it (CLAUDE.md rule). Off only for menus where that would be wrong. */ autoSingle?: boolean;
 }) {
   const { open, setOpen, close, triggerRef } = usePopover();
   const [q, setQ] = useState("");
@@ -123,6 +124,10 @@ export function Select({
   const searchable = options.length > 8;
   const shown = useMemo(() => (q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options), [options, q]);
   const selected = options.find((o) => o.value === value);
+  // Auto-select a single option: only when empty, and not when a blank choice ("None", "All") is offered.
+  // Runs as a plain state change (not a user edit), so a saved draft still wins and nothing is drafted by it.
+  const only = autoSingle && !disabled && !value && options.length === 1 && !options[0].disabled && options[0].value !== "" ? options[0].value : null;
+  useEffect(() => { if (only) onChange(only); }, [only]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;

@@ -94,8 +94,11 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       const customer = String(get("customer")).trim();
       if (!customer) fail("Customer name missing");
       const byName = String(get("by")).trim().replace(/\s+/g, " ");
-      const member = group ? matchMember(group, byName) : null;
-      if (!byName) fail("Visit done by missing");
+      // Blank and the group has one member: that member (auto-select rule).
+      const onlyMember = !byName && group?.members.length === 1 ? group.members[0] : null;
+      const member = onlyMember ?? (group ? matchMember(group, byName) : null);
+      if (onlyMember) fix(`Visit done by filled: ${onlyMember.name} (only member)`);
+      else if (!byName) fail("Visit done by missing");
       else if (!member && group) fail(`"${byName}" is not a member of ${group.name}`);
       else if (member && member.name !== byName) fix(`"${byName}" matched to ${member.name}`);
       // Location
@@ -124,6 +127,11 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       for (const p of String(get("projects")).split(/[,;/|]/).map((x) => x.trim()).filter(Boolean)) {
         const hit = find("project", p);
         if (hit) { if (!projectIds.includes(hit.id)) projectIds.push(hit.id); } else notListed("project", "Project", p);
+      }
+      // Blank and the group has one project: that project (auto-select rule); Location then fills from it below.
+      if (!String(get("projects")).trim() && group?.projects.length === 1 && group.projects[0].id) {
+        const only = lists.project.find((x) => x.id === group.projects[0].id && x.active);
+        if (only) { projectIds.push(only.id); fix(`Project filled: ${only.name} (only project)`); }
       }
       // Blank Location: the (first) project's usual Location from Lists.
       let locationId = loc?.id ?? null;

@@ -31,6 +31,14 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all }
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const add = (o: ListItem | undefined) => { if (o) onChange([...value, o.id]); setQ(""); setActive(0); };
+  // Exactly one option and nothing picked: pick it (once per option set, so removing it sticks).
+  const autoFor = useRef("");
+  const sig = options.map((o) => o.id).join(",");
+  useEffect(() => {
+    if (sig === autoFor.current) return;
+    autoFor.current = sig;
+    if (!value.length && options.length === 1) onChange([options[0].id]);
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={box} className="relative">
       <div className={cn(inputCls, "flex flex-wrap items-center gap-1.5 py-1.5")} onClick={() => box.current?.querySelector("input")?.focus()}>

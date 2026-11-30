@@ -24,6 +24,22 @@ Every form in the panel keeps what the user typed, using the shared draft system
 `npm test` (scripts/check-drafts.mjs) fails if a component with inputs neither uses the
 draft system nor states why it is exempt.
 
+## Single options are picked automatically
+
+Any dropdown / picker with exactly ONE option fills itself with it when it is empty (still
+shown and changeable). This lives in the shared pickers, so new forms get it by using them:
+
+- `Select` (src/components/ui/pickers.tsx) auto-selects when the value is empty and the only
+  option is a real one. A blank choice in the list ("None", "All", "No project") means blank is
+  a valid answer, so nothing is picked. Opt out with `autoSingle={false}` only where picking
+  would be wrong.
+- Multi pickers (`ChipsInput`) add the single option once per option set, so removing it sticks.
+- It is a plain state change, not a user edit: a saved draft still wins, and it never creates a
+  draft on its own. Follow-on fills still run (one project picked -> its Location).
+- Uploads do the same for blank cells (e.g. Site Visits bulk upload: the group's only member /
+  only project), with an amber "filled" note in the preview.
+- Any new picker component must follow this rule.
+
 ## Other standing rules
 
 - The repository is public: never commit real data, keys or `.env*` files.
