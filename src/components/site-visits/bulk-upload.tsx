@@ -211,7 +211,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       <Card className="space-y-3 p-4">
         <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {meta.manager && <Select value={groupId} onChange={(v) => { setGroupId(v); setRows(null); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
+          {meta.manager && <Select value={groupId} onChange={(v) => { if (v === groupId) return; setGroupId(v); setRows(null); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
           <SecondaryButton onClick={template}><Download className="h-4 w-4" />Download template</SecondaryButton>
           <PrimaryButton onClick={() => input.current?.click()} disabled={busy}><FileUp className="h-4 w-4" />{busy && !rows ? "Reading…" : "Choose file"}</PrimaryButton>
           <input ref={input} type="file" accept=".csv,.xlsx,.xls" className="hidden" aria-label="Upload file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />

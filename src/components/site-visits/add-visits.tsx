@@ -54,7 +54,7 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
     if (p.mobile !== undefined && !n.typeTouched && cleanMobile(p.mobile) !== cleanMobile(r.mobile)) n.typeId = lookup[cleanMobile(p.mobile) ?? ""] && revisit ? revisit : first;
     return n;
   }));
-  const addRow = () => setRows((rs) => [...rs, { ...blankDraft(rs[rs.length - 1]?.date || today, lists), doneById: rs[rs.length - 1]?.doneById ?? null }]);
+  const addRow = () => setRows((rs) => [...rs, { ...blankDraft(rs[rs.length - 1]?.date || today, lists), doneById: rs[rs.length - 1]?.doneById ?? null, byAuto: rs[rs.length - 1]?.byAuto }]);
 
   const saveAll = async () => {
     setTried(true);
@@ -76,7 +76,7 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
       {meta.manager && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink-muted">Group</span>
-          <Select value={groupId} onChange={(v) => { setGroupId(v); setRows((rs) => rs.map((r) => cleanRowForGroup(r, meta, lists, v))); }} ariaLabel="Group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />
+          <Select value={groupId} onChange={(v) => { if (v === groupId) return; setGroupId(v); setRows((rs) => rs.map((r) => cleanRowForGroup(r, meta, lists, v))); }} ariaLabel="Group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />
         </div>
       )}
       {!group ? <p className="text-sm text-ink-faint">Make a group first (Groups tab).</p> : (

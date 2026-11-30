@@ -13,8 +13,9 @@ import type { ListItem, ListOptions, SvGroup, SvLookup, SvMeta, SvRowInput } fro
 
 
 /** Several items picked from a list (search, click / Enter adds). No free typing. */
-export function ChipsInput({ value, onChange, options, label, placeholder, all }: {
-  value: string[]; onChange: (v: string[]) => void; options: ListItem[]; label: string; placeholder?: string;
+export function ChipsInput({ value, onChange, options, label, placeholder, all, autoKey = "" }: {
+  value: string[]; /** auto = true for the automatic single-option pick. */ onChange: (v: string[], auto?: boolean) => void; options: ListItem[]; label: string; placeholder?: string;
+  /** Re-run the single-option pick when this changes (e.g. the group). */ autoKey?: string;
   /** Every item (incl. inactive) so already-picked ones keep their names. */ all?: ListItem[];
 }) {
   const [q, setQ] = useState("");
@@ -33,11 +34,11 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all }
   const add = (o: ListItem | undefined) => { if (o) onChange([...value, o.id]); setQ(""); setActive(0); };
   // Exactly one option and nothing picked: pick it (once per option set, so removing it sticks).
   const autoFor = useRef("");
-  const sig = options.map((o) => o.id).join(",");
+  const sig = `${autoKey}|${options.map((o) => o.id).join(",")}`;
   useEffect(() => {
     if (sig === autoFor.current) return;
     autoFor.current = sig;
-    if (!value.length && options.length === 1) onChange([options[0].id]);
+    if (!value.length && options.length === 1) onChange([options[0].id], true);
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={box} className="relative">
@@ -76,7 +77,9 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all }
 }
 
 /** locAuto: Location was filled from the project (a later project pick may refill it; a hand pick never is). */
-export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[]; locAuto?: boolean }
+/** Auto flags (kept in the draft): locAuto = Location filled from a project; projAuto = project ids picked automatically;
+ *  byAuto = "Visit done by" picked automatically. A group change drops every auto value (see cleanRowForGroup). */
+export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[]; locAuto?: boolean; projAuto?: string[]; byAuto?: boolean }
 /** Picking projects: fill Location from the first picked project's Location when Location is empty
  *  or was filled this way before (never over a hand-picked one). */
 export function withProjectLocation(d: Draft, projectIds: string[], o: ListOptions | null): Partial<Draft> {
@@ -90,14 +93,17 @@ export function withProjectLocation(d: Draft, projectIds: string[], o: ListOptio
 export function cleanRowForGroup(d: Draft, meta: SvMeta, o: ListOptions | null, groupId: string): Draft {
   const g = meta.groups.find((x) => x.id === groupId);
   const allowed = new Set(projectChoices(meta, o, groupId).map((p) => p.id));
-  const projectIds = d.projectIds.filter((id) => allowed.has(id));
-  const doneById = d.doneById && g?.members.some((m) => m.id === d.doneById) ? d.doneById : null;
+  // Auto-picked values always go (even if still valid); hand-picked ones stay when valid in the new group.
+  const auto = new Set(d.projAuto ?? []);
+  const projectIds = d.projectIds.filter((id) => allowed.has(id) && !auto.has(id));
+  const doneById = !d.byAuto && d.doneById && g?.members.some((m) => m.id === d.doneById) ? d.doneById : null;
   let { locationId, locAuto } = d;
-  if (locAuto && projectIds.join() !== d.projectIds.join()) {
+  if (locAuto) {
+    // An auto Location follows the (hand-picked) project that is left, else it goes.
     locationId = o?.project.find((p) => p.id === projectIds[0])?.locationId ?? null;
     locAuto = !!locationId;
   }
-  return { ...d, doneById, doneByName: "", other: false, projectIds, locationId, locAuto };
+  return { ...d, doneById, doneByName: "", other: false, byAuto: false, projectIds, projAuto: [], locationId, locAuto };
 }
 export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
 export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
@@ -152,7 +158,7 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
           {/* Only the group's (active) members; no free-typed names. */}
           <Select variant="field" value={d.doneById ?? ""} ariaLabel={label("Visit done by")} placeholder="Choose" className="w-full"
             options={group.members.map((m) => ({ value: m.id, label: m.name }))}
-            onChange={(v) => onChange({ doneById: v, doneByName: "" })} />
+            onChange={(v, auto) => onChange({ doneById: v, doneByName: "", byAuto: !!auto })} />
         </L>
         <L t="Customer name"><input value={d.customer} onChange={(e) => onChange({ customer: e.target.value })} aria-label={label("Customer name")} className={inputCls} autoComplete="off" /></L>
         <L t="Mobile">
@@ -163,7 +169,7 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
         </L>
         <L t="Location"><Select variant="field" value={d.locationId ?? ""} ariaLabel={label("Location")} placeholder="Choose" className="w-full"
           options={[{ value: "", label: "None" }, ...opts("location", d.locationId)]} onChange={(v) => onChange({ locationId: v || null, locAuto: false })} /></L>
-        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projectIds} onChange={(v) => onChange(withProjectLocation(d, v, lists))} options={projects} all={lists?.project} placeholder="Search projects" /></L></div>
+        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projectIds} onChange={(v, auto) => onChange({ ...withProjectLocation(d, v, lists), projAuto: auto ? v : (d.projAuto ?? []).filter((id) => v.includes(id)) })} options={projects} all={lists?.project} autoKey={group.id} placeholder="Search projects" /></L></div>
         <L t="Source"><Select variant="field" value={d.sourceId ?? ""} ariaLabel={label("Source")} placeholder="Choose" className="w-full"
           options={[{ value: "", label: "None" }, ...opts("source", d.sourceId)]} onChange={(v) => onChange({ sourceId: v || null })} /></L>
         <L t="Visit type"><Select variant="field" value={d.typeId ?? ""} ariaLabel={label("Visit type")} className="w-full" options={opts("visit_type", d.typeId)} onChange={(v) => onChange({ typeId: v, typeTouched: true })} /></L>

@@ -111,7 +111,7 @@ export interface SelectOption { value: string; label: string; disabled?: boolean
 export function Select({
   value, onChange, options, placeholder = "Select…", ariaLabel, variant = "pill", disabled, invalid, className, title, autoSingle = true,
 }: {
-  value: string; onChange: (v: string) => void; options: SelectOption[]; placeholder?: string; ariaLabel?: string;
+  value: string; /** auto = true when the single option was picked automatically. */ onChange: (v: string, auto?: boolean) => void; options: SelectOption[]; placeholder?: string; ariaLabel?: string;
   variant?: Variant; disabled?: boolean; invalid?: boolean; className?: string; title?: string;
   /** Exactly one option and nothing picked: pick it (CLAUDE.md rule). Off only for menus where that would be wrong. */ autoSingle?: boolean;
 }) {
@@ -127,7 +127,7 @@ export function Select({
   // Auto-select a single option: only when empty, and not when a blank choice ("None", "All") is offered.
   // Runs as a plain state change (not a user edit), so a saved draft still wins and nothing is drafted by it.
   const only = autoSingle && !disabled && !value && options.length === 1 && !options[0].disabled && options[0].value !== "" ? options[0].value : null;
-  useEffect(() => { if (only) onChange(only); }, [only]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (only) onChange(only, true); }, [only]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
