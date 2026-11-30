@@ -74,12 +74,14 @@ export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "",
 });
 
-/** The group's projects first, then every other active project in Lists. */
+/** The group's projects (every active one when the group has "all projects"; also when it has none yet).
+ *  `keep`: ids already on the visit, so an edit never loses them. */
 export function projectChoices(meta: SvMeta, o: ListOptions | null, groupId: string | null | undefined, keep: string[] = []) {
   const g = meta.groups.find((x) => x.id === groupId);
   const all = pickable(o, "project", keep);
-  const mine = (g?.projects ?? []).map((p) => all.find((a) => a.id === p.id)).filter((p): p is ListItem => !!p);
-  return [...mine, ...all.filter((a) => !mine.includes(a))];
+  if (!g || g.allProjects || !g.projects.length) return all;
+  const ids = new Set([...g.projects.map((p) => p.id), ...keep]);
+  return all.filter((a) => ids.has(a.id));
 }
 
 const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.includes(p));

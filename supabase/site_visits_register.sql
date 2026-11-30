@@ -2,7 +2,8 @@
 -- Site Visits register (visit groups + every customer site visit).
 -- COMPLETELY SEPARATE from Daily Reports: its own sv_* tables and functions;
 -- nothing here reads or changes sales_reports / site_visits / report totals.
--- Run AFTER schema.sql, functions.sql, reports.sql and builder.sql (then lists.sql). Safe to re-run.
+-- Run AFTER schema.sql, functions.sql, reports.sql and builder.sql (then lists.sql and
+-- sv_groups_multi.sql, which must be re-run after this file). Safe to re-run.
 -- Projects, locations, sources and visit types are picked from Lists (by id).
 --
 -- Who does what (checked in every function below, with the session token):
@@ -21,13 +22,12 @@ create table if not exists sv_groups (
 );
 create unique index if not exists sv_groups_name_idx on sv_groups (lower(name));
 
--- One group per employee (the leader is a member too).
+-- Members (the leader is a member too). Many groups per person: see sv_groups_multi.sql.
 create table if not exists sv_group_members (
   group_id uuid not null references sv_groups(id) on delete cascade,
   employee_id text not null references employees(id) on update cascade on delete cascade,
   primary key (group_id, employee_id)
 );
-create unique index if not exists sv_group_members_one_idx on sv_group_members (employee_id);
 
 create table if not exists sv_group_projects (
   id bigint generated always as identity primary key,

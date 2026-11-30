@@ -14,11 +14,11 @@ import { useListOptions } from "@/lib/lists";
 import type { SvLookup, SvMeta } from "@/types";
 
 /** Leader (or HR/Admin): many rows at once, then Save all. */
-export function AddVisits({ meta, onSaved }: { meta: SvMeta; onSaved: () => void }) {
+export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; groupId?: string | null; onSaved: () => void }) {
   const toast = useToast();
   const today = todayISO();
   const monthStart = `${today.slice(0, 7)}-01`;
-  const [groupId, setGroupId] = useState<string>(meta.leaderOf ?? (meta.manager ? meta.groups[0]?.id ?? "" : ""));
+  const [groupId, setGroupId] = useState<string>(forGroup ?? meta.leaderOf ?? (meta.manager ? meta.groups[0]?.id ?? "" : ""));
   const group = meta.groups.find((g) => g.id === groupId);
   const lists = useListOptions();
   const first = typeIdOf(lists, "first"), revisit = typeIdOf(lists, "revisit");

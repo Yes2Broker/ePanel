@@ -26,9 +26,9 @@ interface Missing { kind: ListKind; name: string }
 interface Parsed { n: number; raw: Record<string, unknown>; status: Status; notes: string[]; missing: Missing[]; dup: boolean; group: SvGroup | null; row: SvRowInput }
 const KIND_LABEL: Record<string, string> = { project: "Project", location: "Location", source: "Source", visit_type: "Visit type" };
 
-export function BulkUpload({ meta, onSaved }: { meta: SvMeta; onSaved: () => void }) {
+export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; groupId?: string | null; onSaved: () => void }) {
   const toast = useToast();
-  const [groupId, setGroupId] = useState(meta.leaderOf ?? meta.groups[0]?.id ?? "");
+  const [groupId, setGroupId] = useState(forGroup ?? meta.leaderOf ?? meta.groups[0]?.id ?? "");
   const [rows, setRows] = useState<Parsed[] | null>(null);
   const [file, setFile] = useState("");
   const [skipDup, setSkipDup] = useState(true);

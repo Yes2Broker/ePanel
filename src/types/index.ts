@@ -473,10 +473,11 @@ export interface HotChange { field: string; old: string | null; new: string | nu
 // Site Visits register (separate from Daily Reports)
 export const SV_SOURCES = ["Walk In", "Facebook/Digital Marketing", "Housing", "99 Acres", "Magicbricks", "Paid Data", "Channel Partner", "Reference", "Call Received", "Other Paid"] as const;
 export const SV_TYPES = ["First visit", "Revisit", "Closure meeting", "Booking", "Rent"] as const;
-export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
+export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; allProjects?: boolean; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
 export interface SvMeta {
   manager: boolean; myGroupId: string | null; leaderOf: string | null; groups: SvGroup[];
-  employees: { id: string; name: string; groupId: string | null }[];
+  /** Every group I am in / lead (many-to-many, sv_groups_multi.sql). */ myGroupIds?: string[]; leaderOfIds?: string[];
+  employees: { id: string; name: string; groupIds?: string[] }[];
 }
 export interface SvVisit {
   id: string; groupId: string | null; group: string; date: string; doneById: string | null; doneBy: string;
@@ -488,7 +489,7 @@ export interface SvRowInput {
   locationId: string | null; projectIds: string[]; sourceId: string | null; typeId: string | null; remarks: string;
 }
 export type SvLookup = Record<string, { last: { id: string; date: string; doneBy: string; group: string }; visits: { id: string; date: string; projectIds: string[] }[] }>;
-export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; projects: { id: string | null; name: string }[] }
+export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; allProjects: boolean; projects: { id: string | null; name: string }[] }
 
 // Lists (supabase/lists.sql): the one source of names.
 export const LIST_KINDS = ["project", "location", "source", "visit_type", "department", "designation"] as const;
