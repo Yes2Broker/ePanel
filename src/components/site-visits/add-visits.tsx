@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { cleanMobile } from "@/lib/site-visits";
 import { todayISO } from "@/lib/utils";
-import { blankDraft, projectChoices, rowNotes, rowProblem, toInput, typeIdOf, VisitFields, type Draft } from "@/components/site-visits/fields";
+import { blankDraft, cleanRowForGroup, projectChoices, rowNotes, rowProblem, toInput, typeIdOf, VisitFields, type Draft } from "@/components/site-visits/fields";
 import { useListOptions } from "@/lib/lists";
 import type { SvLookup, SvMeta } from "@/types";
 
@@ -76,7 +76,7 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
       {meta.manager && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink-muted">Group</span>
-          <Select value={groupId} onChange={(v) => { setGroupId(v); setRows((rs) => rs.map((r) => ({ ...r, doneById: null, other: false }))); }} ariaLabel="Group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />
+          <Select value={groupId} onChange={(v) => { setGroupId(v); setRows((rs) => rs.map((r) => cleanRowForGroup(r, meta, lists, v))); }} ariaLabel="Group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />
         </div>
       )}
       {!group ? <p className="text-sm text-ink-faint">Make a group first (Groups tab).</p> : (

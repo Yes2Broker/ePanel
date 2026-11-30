@@ -47,7 +47,8 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
   const [json, setJson] = useState<Record<string, unknown>[] | null>(null);
   // Drafts: the uploaded rows (and file name) stay until saved, Clear, or Ctrl+Shift+R; the preview is rebuilt from them.
   const draft = useDraftFields(`sv-bulk:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], file: [file, setFile], json: [json, setJson], skipDup: [skipDup, setSkipDup] });
-  useEffect(() => { if (json && !rows && !busy) void clean(json).then(setRows).catch(() => undefined); }, [json]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The preview is always built from the file rows for the chosen group (also after a group change or a restored draft).
+  useEffect(() => { if (json) void clean(json).then(setRows).catch(() => undefined); }, [json, groupId]); // eslint-disable-line react-hooks/exhaustive-deps
   const read = async (f: File) => {
     setBusy(true); setFile(f.name);
     try {
@@ -56,7 +57,6 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const j = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "", raw: true });
       draft.touch(); setJson(j);
-      setRows(await clean(j));
     } catch (e) { toast(`Couldn't read the file: ${errorMessage(e)}`, "error"); setRows(null); } finally { setBusy(false); }
   };
 
@@ -128,8 +128,14 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
         const hit = find("project", p);
         if (hit) { if (!projectIds.includes(hit.id)) projectIds.push(hit.id); } else notListed("project", "Project", p);
       }
-      // Blank and the group has one project: that project (auto-select rule); Location then fills from it below.
-      if (!String(get("projects")).trim() && group?.projects.length === 1 && group.projects[0].id) {
+      // Only the group's projects (unless it covers all projects).
+      if (group && !group.allProjects && group.projects.length) {
+        const ok = new Set(group.projects.map((x) => x.id));
+        for (const id of projectIds.filter((x) => !ok.has(x))) fix(`"${lists.project.find((x) => x.id === id)?.name ?? "Project"}" is not a project of ${group.name}: removed`);
+        projectIds.splice(0, projectIds.length, ...projectIds.filter((x) => ok.has(x)));
+      }
+      // None left and the group has one project: that project (auto-select rule); Location then fills from it below.
+      if (!projectIds.length && group?.projects.length === 1 && group.projects[0].id) {
         const only = lists.project.find((x) => x.id === group.projects[0].id && x.active);
         if (only) { projectIds.push(only.id); fix(`Project filled: ${only.name} (only project)`); }
       }
@@ -205,7 +211,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       <Card className="space-y-3 p-4">
         <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {meta.manager && <Select value={groupId} onChange={(v) => { setGroupId(v); setRows(null); setJson(null); setFile(""); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
+          {meta.manager && <Select value={groupId} onChange={(v) => { setGroupId(v); setRows(null); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
           <SecondaryButton onClick={template}><Download className="h-4 w-4" />Download template</SecondaryButton>
           <PrimaryButton onClick={() => input.current?.click()} disabled={busy}><FileUp className="h-4 w-4" />{busy && !rows ? "Reading…" : "Choose file"}</PrimaryButton>
           <input ref={input} type="file" accept=".csv,.xlsx,.xls" className="hidden" aria-label="Upload file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />

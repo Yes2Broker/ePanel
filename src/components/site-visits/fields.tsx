@@ -84,6 +84,21 @@ export function withProjectLocation(d: Draft, projectIds: string[], o: ListOptio
   if (loc && (!d.locationId || d.locAuto)) return { projectIds, locationId: loc, locAuto: true };
   return { projectIds };
 }
+/** The group changed: drop what isn't valid there (projects outside its list, a "done by" who isn't a member) and a
+ *  Location that was auto-filled from a dropped project (a hand-picked one stays). Typed fields stay. The pickers then
+ *  auto-select the new group's single member / project (and its Location). */
+export function cleanRowForGroup(d: Draft, meta: SvMeta, o: ListOptions | null, groupId: string): Draft {
+  const g = meta.groups.find((x) => x.id === groupId);
+  const allowed = new Set(projectChoices(meta, o, groupId).map((p) => p.id));
+  const projectIds = d.projectIds.filter((id) => allowed.has(id));
+  const doneById = d.doneById && g?.members.some((m) => m.id === d.doneById) ? d.doneById : null;
+  let { locationId, locAuto } = d;
+  if (locAuto && projectIds.join() !== d.projectIds.join()) {
+    locationId = o?.project.find((p) => p.id === projectIds[0])?.locationId ?? null;
+    locAuto = !!locationId;
+  }
+  return { ...d, doneById, doneByName: "", other: false, projectIds, locationId, locAuto };
+}
 export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
 export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
