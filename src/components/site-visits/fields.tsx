@@ -10,7 +10,6 @@ import { NOT_IN_LIST_NOTE, pickable } from "@/lib/lists";
 import { cn, todayISO } from "@/lib/utils";
 import type { ListItem, ListOptions, SvGroup, SvLookup, SvMeta, SvRowInput } from "@/types";
 
-export const OTHER = "__other";
 
 /** Several items picked from a list (search, click / Enter adds). No free typing. */
 export function ChipsInput({ value, onChange, options, label, placeholder, all }: {
@@ -23,7 +22,7 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all }
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
   const nameOf = (v: string) => (all ?? options).find((o) => o.id === v)?.name ?? v;
-  const shown = options.filter((o) => !value.includes(o.id) && (!q.trim() || o.name.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 50);
+  const shown = options.filter((o) => !value.includes(o.id) && (!q.trim() || o.name.toLowerCase().includes(q.trim().toLowerCase())));
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -105,7 +104,6 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
 }) {
   const today = todayISO();
   const mobileBad = d.mobile.trim() !== "" && !cleanMobile(d.mobile);
-  const by = d.doneById ?? (d.other ? OTHER : "");
   const label = (s: string) => (index ? `${s}, row ${index}` : s);
   const opts = (k: "location" | "source" | "visit_type", keep: string | null) => pickable(lists, k, [keep]).map((i) => ({ value: i.id, label: i.name }));
   return (
@@ -119,10 +117,10 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <L t="Date"><DatePicker variant="field" value={d.date} min={minDate} max={today} onChange={(v) => onChange({ date: v })} ariaLabel={label("Date")} className="w-full" /></L>
         <L t="Visit done by">
-          <Select variant="field" value={by} ariaLabel={label("Visit done by")} placeholder="Choose" className="w-full"
-            options={[...group.members.map((m) => ({ value: m.id, label: m.name })), { value: OTHER, label: "Other" }]}
-            onChange={(v) => onChange(v === OTHER ? { doneById: null, other: true } : { doneById: v, doneByName: "", other: false })} />
-          {by === OTHER && <input value={d.doneByName} onChange={(e) => onChange({ doneByName: e.target.value })} placeholder="Name" aria-label={label("Other name")} className={cn(inputCls, "mt-1.5")} />}
+          {/* Only the group's (active) members; no free-typed names. */}
+          <Select variant="field" value={d.doneById ?? ""} ariaLabel={label("Visit done by")} placeholder="Choose" className="w-full"
+            options={group.members.map((m) => ({ value: m.id, label: m.name }))}
+            onChange={(v) => onChange({ doneById: v, doneByName: "" })} />
         </L>
         <L t="Customer name"><input value={d.customer} onChange={(e) => onChange({ customer: e.target.value })} aria-label={label("Customer name")} className={inputCls} autoComplete="off" /></L>
         <L t="Mobile">
@@ -161,7 +159,7 @@ export function rowProblem(d: Draft, minDate?: string) {
   if (!d.date) return "pick the date";
   if (d.date > todayISO()) return "the date can't be in the future";
   if (minDate && !d.id && d.date < minDate) return "pick a date in this month";
-  if (!d.doneById && !d.doneByName.trim()) return "choose who did the visit";
+  if (!d.doneById) return "choose who did the visit";
   if (!d.customer.trim()) return "enter the customer name";
   if (!cleanMobile(d.mobile)) return "enter a 10-digit mobile number";
   return null;

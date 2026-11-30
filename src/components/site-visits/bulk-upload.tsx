@@ -92,7 +92,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       const byName = String(get("by")).trim().replace(/\s+/g, " ");
       const member = group ? matchMember(group, byName) : null;
       if (!byName) fail("Visit done by missing");
-      else if (!member && group) fix(`"${byName}" is not in ${group.name}: saved as Other`);
+      else if (!member && group) fail(`"${byName}" is not a member of ${group.name}`);
       else if (member && member.name !== byName) fix(`"${byName}" matched to ${member.name}`);
       // Location
       const rawLoc = String(get("locality")).trim();
@@ -123,7 +123,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       }
       return {
         n: i + 2, raw, notes, missing, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
-        row: { date: date ?? "", doneById: member?.id ?? null, doneByName: member ? "" : byName, customer, mobile: mobile ?? rawMob,
+        row: { date: date ?? "", doneById: member?.id ?? null, doneByName: "", customer, mobile: mobile ?? rawMob,
           locationId: loc?.id ?? null, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim() },
       };
     });

@@ -31,7 +31,7 @@ language sql stable set search_path = public as $$
     'leaderName', (select name from employees where id = g.leader_id),
     'allProjects', g.all_projects,
     'members', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name) order by e.id = g.leader_id desc, e.name)
-                          from sv_group_members m join employees e on e.id = m.employee_id where m.group_id = g.id), '[]'::jsonb),
+                          from sv_group_members m join employees e on e.id = m.employee_id where m.group_id = g.id and e.status = 'Active'), '[]'::jsonb),
     'projects', case when g.all_projects then
         coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)) from projects p where p.status = 'Active'), '[]'::jsonb)
       else
@@ -140,3 +140,25 @@ begin
     execute format('grant execute on function %s to anon, authenticated', f.sig);
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- "Visit done by" is always a real, active member of the visit's group (no "Other"
+-- names any more). Old "Other" visits stay as they are until someone edits them.
+-- Inactive people drop out of the group lists (and so out of the pickers).
+-- ---------------------------------------------------------------------------
+create or replace function private.sv_visit_by_check() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and new.done_by_id is not distinct from old.done_by_id and new.done_by_name is not distinct from old.done_by_name then
+    return new;
+  end if;
+  if new.done_by_id is null
+     or not exists (select 1 from employees e where e.id = new.done_by_id and e.status = 'Active')
+     or not exists (select 1 from sv_group_members m where m.group_id = new.group_id and m.employee_id = new.done_by_id) then
+    raise exception '% : choose who did the visit from the group''s active members.', new.customer_name using errcode = '22023';
+  end if;
+  return new;
+end $$;
+drop trigger if exists sv_visit_by_check on sv_visits;
+create trigger sv_visit_by_check before insert or update of done_by_id, done_by_name on sv_visits
+  for each row execute function private.sv_visit_by_check();
