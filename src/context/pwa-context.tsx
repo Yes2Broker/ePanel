@@ -25,6 +25,26 @@ interface PwaValue {
 
 const PwaContext = createContext<PwaValue>({ canInstall: false, install: () => {}, installed: false, isTouch: false });
 
+/** This build's version (next.config.mjs); the service worker carries the same one. */
+const BUILD_VERSION = process.env.NEXT_PUBLIC_BUILD_VERSION ?? "";
+/** One-time query param that makes the reload skip every cache; removed again after the load. */
+const BUST = "_v";
+/** Load the current page fresh from the server (never from a cache). */
+function hardReload() {
+  const u = new URL(window.location.href);
+  u.searchParams.set(BUST, String(Date.now()));
+  window.location.replace(u.toString());
+}
+/** Ask a service worker for its version (null if it doesn't answer). */
+function swVersion(sw: ServiceWorker): Promise<string | null> {
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    const t = setTimeout(() => resolve(null), 1500);
+    ch.port1.onmessage = (e) => { clearTimeout(t); resolve(typeof e.data === "string" ? e.data : null); };
+    try { sw.postMessage("GET_VERSION", [ch.port2]); } catch { clearTimeout(t); resolve(null); }
+  });
+}
+
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
@@ -62,13 +82,25 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     let reg: ServiceWorkerRegistration | undefined;
+    // Back from a "Refresh": drop the one-time cache-busting param from the address bar.
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has(BUST)) { u.searchParams.delete(BUST); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }
+    } catch { /* ignore */ }
+    // Offer "Refresh" only when the waiting worker is really a different version from this page.
+    // If it's the version already running (the page is new, the worker just hasn't switched), switch it quietly.
+    const offer = async (sw: ServiceWorker) => {
+      const v = await swVersion(sw);
+      if (v && v === BUILD_VERSION) { sw.postMessage("SKIP_WAITING"); return; }
+      setWaiting(sw);
+    };
     const watch = (r: ServiceWorkerRegistration) => {
-      if (r.waiting && navigator.serviceWorker.controller) setWaiting(r.waiting);
+      if (r.waiting && navigator.serviceWorker.controller) void offer(r.waiting);
       r.addEventListener("updatefound", () => {
         const sw = r.installing;
         sw?.addEventListener("statechange", () => {
           // Only an update (there's already a controller), not the first install.
-          if (sw.state === "installed" && navigator.serviceWorker.controller) setWaiting(sw);
+          if (sw.state === "installed" && navigator.serviceWorker.controller) void offer(sw);
         });
       });
     };
@@ -78,7 +110,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const onController = () => {
       if (!refreshing.current || reloading.current) return;
       reloading.current = true;
-      window.location.reload();
+      hardReload();
     };
     navigator.serviceWorker.addEventListener("controllerchange", onController);
     // Look for a new version whenever the app comes back to the screen.
@@ -107,12 +139,19 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     <PwaContext.Provider value={{ canInstall, install, installed, isTouch }}>
       {children}
       <InstallGuide open={guide} ios={ios} onClose={() => setGuide(false)} />
+      <span hidden data-y2b-build={BUILD_VERSION} />
       {waiting && (
         <div className="fixed inset-x-4 bottom-[calc(var(--nav-h)+1rem)] z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-surface-border bg-white px-4 py-3 text-sm text-ink shadow-lg sm:left-auto sm:right-4 sm:mx-0" role="status">
           <RefreshCw className="h-4 w-4 shrink-0 text-brand" />
           <span className="flex-1">New version available</span>
           <button
-            onClick={() => { refreshing.current = true; waiting.postMessage("SKIP_WAITING"); }}
+            onClick={() => {
+              // Activate the new worker (it takes over the page), then load this page fresh. Drafts stay
+              // (only Ctrl+Shift+R clears them). If the switch doesn't come in time, load anyway.
+              refreshing.current = true; setWaiting(null);
+              waiting.postMessage("SKIP_WAITING");
+              setTimeout(() => { if (!reloading.current) { reloading.current = true; hardReload(); } }, 3000);
+            }}
             className="min-h-10 rounded-lg bg-brand px-3 text-sm font-medium text-white hover:bg-brand-dark"
           >
             Refresh

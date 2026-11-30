@@ -2,7 +2,8 @@
 // deploy's version in it, so phones notice the change and offer "Refresh".
 export const dynamic = "force-static";
 
-const VERSION = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || String(Date.now());
+// The same version the pages are built with (next.config.mjs), so a tab can tell old from new.
+const VERSION = process.env.NEXT_PUBLIC_BUILD_VERSION || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || String(Date.now());
 
 const script = `
 const VERSION = ${JSON.stringify(VERSION)};
@@ -35,6 +36,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+  // A tab asks which version this worker is (reply on the given port).
+  if (event.data === "GET_VERSION" && event.ports && event.ports[0]) event.ports[0].postMessage(VERSION);
 });
 
 const isStatic = (url) =>
@@ -48,9 +51,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;   // Supabase and other sites: untouched
   if (url.pathname.startsWith("/api/")) return;      // server routes: untouched
 
-  // Pages: always from the network; the offline page if there's no connection.
+  // Pages: always from the network, never from any cache (so a new deploy's HTML, with its new JS, always
+  // arrives); the cached offline page only when there's no connection.
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
+    event.respondWith(fetch(new Request(req, { cache: "no-store" })).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
     return;
   }
 
