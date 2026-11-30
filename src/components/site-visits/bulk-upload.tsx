@@ -46,9 +46,10 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
 
   const [json, setJson] = useState<Record<string, unknown>[] | null>(null);
   // Drafts: the uploaded rows (and file name) stay until saved, Clear, or Ctrl+Shift+R; the preview is rebuilt from them.
-  const draft = useDraftFields(`sv-bulk:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], file: [file, setFile], json: [json, setJson], skipDup: [skipDup, setSkipDup] });
+  const draft = useDraftFields(`sv-bulk:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], file: [file, setFile], json: [json, setJson], skipDup: [skipDup, setSkipDup] },
+    { fresh: () => ({ groupId: forGroup ?? meta.leaderOf ?? meta.groups[0]?.id ?? "", file: "", json: null, skipDup: true }) });
   // The preview is always built from the file rows for the chosen group (also after a group change or a restored draft).
-  useEffect(() => { if (json) void clean(json).then(setRows).catch(() => undefined); }, [json, groupId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (json) void clean(json).then(setRows).catch(() => undefined); else setRows(null); }, [json, groupId]); // eslint-disable-line react-hooks/exhaustive-deps
   const read = async (f: File) => {
     setBusy(true); setFile(f.name);
     try {

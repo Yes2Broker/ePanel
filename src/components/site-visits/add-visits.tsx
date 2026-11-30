@@ -25,7 +25,11 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
   const first = typeIdOf(lists, "first"), revisit = typeIdOf(lists, "revisit");
   const [rows, setRows] = useState<Draft[]>(() => [blankDraft(today, lists)]);
   // Drafts: every typed row stays until "Save all" succeeds, Clear, or Ctrl+Shift+R.
-  const draft = useDraftFields(`sv-add:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], rows: [rows, setRows] });
+  const startGroup = forGroup ?? meta.leaderOf ?? (meta.manager ? meta.groups[0]?.id ?? "" : "");
+  // "Clear" = a brand-new form: default group, one new row with today's date and the default visit type
+  // (new row keys, so the pickers auto-select again).
+  const draft = useDraftFields(`sv-add:${forGroup ?? "all"}`, { groupId: [groupId, setGroupId], rows: [rows, setRows] },
+    { fresh: () => ({ groupId: startGroup, rows: [blankDraft(today, lists)] }) });
   useEffect(() => { if (first) setRows((rs) => rs.map((r) => (r.typeId ? r : { ...r, typeId: first }))); }, [first]);
   const [lookup, setLookup] = useState<SvLookup>({});
   const asked = useRef(new Set<string>());

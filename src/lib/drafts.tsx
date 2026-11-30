@@ -81,7 +81,10 @@ export interface Draft<T> {
  * formKey: e.g. "hot-client:new" / `employee:edit:${id}`; null = closed (nothing happens).
  * Call it AFTER the form's own "reset when opened" effect, so a restored draft wins.
  */
-export function useDraft<T>(formKey: string | null, value: T, setValue: Setter<T>, opts: { omit?: string[] } = {}): Draft<T> {
+/** opts.fresh: the form as a brand-new one (its normal defaults) — what "Clear" goes back to. Give it whenever a
+ *  default is filled in later (loaded lists, auto-select), else Clear returns to the form as it was opened. */
+export function useDraft<T>(formKey: string | null, value: T, setValue: Setter<T>, opts: { omit?: string[]; fresh?: () => T } = {}): Draft<T> {
+  const freshRef = useRef(opts.fresh); freshRef.current = opts.fresh;
   const { user } = useSession();
   const key = formKey && user ? `${PREFIX}${user.id}:${formKey}` : null;
   const omit = opts.omit ?? [];
@@ -125,7 +128,7 @@ export function useDraft<T>(formKey: string | null, value: T, setValue: Setter<T
   }, [key, strip]);
   const clear = useCallback(() => { if (key) remove(key); baseline.current = null; setSaved(false); setRestored(false); }, [key]);
   const discard = useCallback(() => {
-    const back = opened.current;
+    const back = freshRef.current ? freshRef.current() : opened.current;
     clear();
     if (back !== null) setValue(back);
   }, [clear, setValue]);
@@ -136,7 +139,7 @@ export function useDraft<T>(formKey: string | null, value: T, setValue: Setter<T
  * useDraftFields(formKey, { name: [name, setName], leaderId: [leaderId, setLeaderId], ... }):
  * the same as useDraft for a form that keeps each field in its own useState.
  */
-export function useDraftFields(formKey: string | null, fields: Record<string, [unknown, (v: never) => void]>, opts: { omit?: string[] } = {}) {
+export function useDraftFields(formKey: string | null, fields: Record<string, [unknown, (v: never) => void]>, opts: { omit?: string[]; fresh?: () => Record<string, unknown> } = {}) {
   const value = Object.fromEntries(Object.entries(fields).map(([k, [v]]) => [k, v])) as Record<string, unknown>;
   const ref = useRef(fields); ref.current = fields;
   const setValue = useCallback((u: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)) => {

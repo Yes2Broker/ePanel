@@ -61,7 +61,15 @@ export function EmployeeFormDialog({
     if (open) api.assetsList().then((a) => setIdle({ sims: pickable(a.sims), emails: pickable(a.emails) })).catch(() => setIdle(null));
   }, [initial, open]);
   // Drafts (never the password or salary): kept until saved, Clear, or Ctrl+Shift+R.
-  const draft = useDraft(open ? employeeDraftKey(initial?.id) : null, form, setForm, { omit: ["password", "salary", "simId", "emailId"] });
+  const draft = useDraft(open ? employeeDraftKey(initial?.id) : null, form, setForm, {
+    omit: ["password", "salary", "simId", "emailId"],
+    // "Clear": the record as saved (edit) or a fresh form starting in Sales (new).
+    fresh: () => {
+      if (initial) return { ...initial, salary: initial.salary ? String(initial.salary) : "", password: "" };
+      const sales = lists?.department.find((d) => d.role === "sales" && d.active);
+      return { ...EMPTY, departmentId: sales?.id ?? null, department: sales?.name ?? "" };
+    },
+  });
   const [idle, setIdle] = useState<{ sims: Asset[]; emails: Asset[] } | null>(null);
   // The listed item the field now holds (typed values that aren't listed are just text).
   const digits = form.mobile.replace(/\D/g, "");

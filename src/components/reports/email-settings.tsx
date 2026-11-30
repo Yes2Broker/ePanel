@@ -66,7 +66,7 @@ export function EmailSettings() {
   const [sending, setSending] = useState(false);
 
   // Drafts: the recipients being typed stay until saved, Clear, or Ctrl+Shift+R.
-  const draft = useDraft("report-email-recipients", text, setText);
+  const draft = useDraft("report-email-recipients", text, setText, { fresh: () => (data ?? []).join("\n") });
   useEffect(() => { if (data && !draft.saved) setText(data.join("\n")); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
