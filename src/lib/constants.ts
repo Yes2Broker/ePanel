@@ -24,5 +24,5 @@ export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adm
   { key: "leave", label: "Leave" },
   { key: "assist", label: "Y2B Assist", comingSoon: !ASSIST_ENABLED },
   { key: "leaderboard", label: "Leaderboard" },
-  { key: "lists", label: "Lists", managerOnly: true },
+  { key: "lists", label: "Lists", adminOnly: true },
 ];

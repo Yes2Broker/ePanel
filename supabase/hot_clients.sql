@@ -144,7 +144,7 @@ begin
     select id into v_pid from projects where lower(name) = lower(v_pname);
     if v_pid is not null then v_pname := null;
     elsif v_id is null or v_pname is distinct from v_old.project_name then
-      raise exception 'Pick the project for % from the list. Not in the list? Ask HR/Admin to add it.', v_name using errcode = '22023';
+      raise exception 'Pick the project for % from the list. Not in the list? Ask Admin to add it.', v_name using errcode = '22023';
     end if;
   end if;
 

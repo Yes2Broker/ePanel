@@ -73,7 +73,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       const fail = (s: string) => { notes.push(s); err = true; };
       const fix = (s: string) => { notes.push(s); fixed = true; };
       const notListed = (kind: ListKind, label: string, name: string) => { fail(`${label} "${name}" not in Lists`); missing.push({ kind, name: name.trim().replace(/\s+/g, " ") }); };
-      // Group: the Group column (HR / Admin) or the chosen group.
+      // Group: the Group column (Admin) or the chosen group.
       let group = fallback;
       const gName = String(get("group")).trim();
       if (gName && meta.manager) group = meta.groups.find((g) => k(g.name) === k(gName)) ?? null;
@@ -147,7 +147,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
     return out;
   };
 
-  // HR / Admin: add a missing value to Lists right here, then check the file again.
+  // Admin: add a missing value to Lists right here, then check the file again.
   const missingAll = Array.from(new Map((rows ?? []).flatMap((r) => r.missing).map((m) => [`${m.kind}|${m.name.toLowerCase()}`, m])).values());
   const addToLists = async (m: Missing) => {
     setBusy(true);
@@ -225,7 +225,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
                   </li>
                 ))}
               </ul>
-              {!meta.manager && <p className="mt-2 text-xs text-ink-muted">Ask HR/Admin to add these to Lists, then upload again (or fix the spelling in the file).</p>}
+              {!meta.manager && <p className="mt-2 text-xs text-ink-muted">Ask Admin to add these to Lists, then upload again (or fix the spelling in the file).</p>}
             </section>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">

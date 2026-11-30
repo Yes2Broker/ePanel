@@ -5,7 +5,7 @@
 --   * sv_groups.all_projects = true: the group covers every ACTIVE project in Lists,
 --     including ones added later (resolved when read; its sv_group_projects rows are ignored).
 --   * A leader adds visits only in the groups they lead; elsewhere they only see the
---     visits they did themselves (phones masked as before). HR / Admin unchanged.
+--     visits they did themselves (phones masked as before). Admin sees everything.
 -- ===========================================================================
 
 drop index if exists sv_group_members_one_idx;
@@ -44,11 +44,11 @@ create or replace function public.sv_meta(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
-  v_mgr boolean := private.is_manager(me);
+  v_mgr boolean := private.sv_admin(me);
   v_groups uuid[] := private.sv_my_groups(me.id);
   v_lead uuid[] := coalesce((select array_agg(id order by name) from sv_groups where leader_id = me.id), '{}');
 begin
-  if not v_mgr and cardinality(v_groups) = 0 then raise exception 'Site Visits are for group members, HR and Admin.' using errcode = '42501'; end if;
+  if not v_mgr and cardinality(v_groups) = 0 then raise exception 'Site Visits are for group members and Admin.' using errcode = '42501'; end if;
   return jsonb_build_object(
     'manager', v_mgr,
     'myGroupId', v_groups[1],
@@ -62,7 +62,7 @@ begin
                         from employees e where e.status = 'Active'), '[]'::jsonb) else '[]'::jsonb end);
 end $$;
 
--- Groups (HR / Admin): add or edit. p: {id?, name, leaderId, memberIds[], allProjects, projects: [{id?, name}]}
+-- Groups (Admin): add or edit. p: {id?, name, leaderId, memberIds[], allProjects, projects: [{id?, name}]}
 create or replace function public.sv_group_save(p_token text, p jsonb) returns uuid
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
@@ -75,7 +75,7 @@ declare
   pr jsonb;
   v_pid uuid; v_pname text;
 begin
-  if not private.is_manager(me) then raise exception 'Only HR or Admin can manage groups.' using errcode = '42501'; end if;
+  if not private.sv_admin(me) then raise exception 'Only Admin can manage groups.' using errcode = '42501'; end if;
   if v_name = '' then raise exception 'Enter the group name.' using errcode = '22023'; end if;
   if v_leader is null or not exists (select 1 from employees where id = v_leader) then raise exception 'Choose the group leader.' using errcode = '22023'; end if;
   if not (v_leader = any (v_members)) then v_members := v_members || v_leader; end if;
@@ -108,16 +108,16 @@ begin
   return v_id;
 end $$;
 
--- Visits I may see: HR/Admin all; a leader every visit of the groups they lead; anyone the visits they did.
+-- Visits I may see: Admin all; a leader every visit of the groups they lead; anyone the visits they did.
 create or replace function public.sv_visits_list(p_token text, p_from date, p_to date) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
-  v_mgr boolean := private.is_manager(me);
+  v_mgr boolean := private.sv_admin(me);
   v_lead uuid[] := coalesce((select array_agg(id) from sv_groups where leader_id = me.id), '{}');
 begin
   if not v_mgr and cardinality(private.sv_my_groups(me.id)) = 0 then
-    raise exception 'Site Visits are for group members, HR and Admin.' using errcode = '42501';
+    raise exception 'Site Visits are for group members and Admin.' using errcode = '42501';
   end if;
   return coalesce((
     select jsonb_agg(private.sv_row(me, v) order by v.visit_date desc, v.created_at desc)

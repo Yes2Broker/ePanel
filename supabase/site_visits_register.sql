@@ -7,10 +7,10 @@
 -- Projects, locations, sources and visit types are picked from Lists (by id).
 --
 -- Who does what (checked in every function below, with the session token):
---   * HR / Admin: see everything, add / edit / delete any visit, manage groups.
+--   * Admin: see everything, add / edit / delete any visit, manage groups.
 --   * A group's LEADER: add / edit / delete visits for anyone in their group.
 --   * Other members: see only the visits they did (read-only).
--- Phone numbers: shown to HR / Admin, the visit's group leader and the member
+-- Phone numbers: shown to Admin, the visit's group leader and the member
 -- who did it; everyone else gets "98XXXXXX10".
 -- ===========================================================================
 
@@ -60,7 +60,7 @@ create index if not exists sv_visits_mobile_idx on sv_visits (mobile);
 create index if not exists sv_visits_group_idx on sv_visits (group_id, visit_date desc);
 
 -- Lists ids (the names shown come from Lists). The old text columns only keep a value
--- that isn't in Lists yet (shown with a "not in Lists" tag until HR adds or merges it).
+-- that isn't in Lists yet (shown with a "not in Lists" tag until Admin adds or merges it).
 alter table sv_group_projects add column if not exists list_project_id uuid references projects(id) on delete cascade;
 alter table sv_visits add column if not exists project_ids uuid[] not null default '{}';
 alter table sv_visits add column if not exists location_id uuid references list_items(id);
@@ -108,6 +108,10 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
+-- Site Visits and Lists are Admin-only (HR is like any employee here).
+create or replace function private.sv_admin(e public.employees) returns boolean
+language sql stable as $$ select e.role = 'Admin' $$;
+
 create or replace function private.sv_my_group(p_emp text) returns uuid
 language sql stable set search_path = public as $$
   select group_id from sv_group_members where employee_id = p_emp limit 1
@@ -124,7 +128,7 @@ language sql immutable as $$ select substr(p, 1, 2) || 'XXXXXX' || substr(p, 9, 
 
 create or replace function private.sv_phone_visible(me employees, v sv_visits) returns boolean
 language sql stable set search_path = public, private as $$
-  select private.is_manager(me) or v.done_by_id = me.id or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))
+  select private.sv_admin(me) or v.done_by_id = me.id or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))
 $$;
 
 create or replace function private.sv_row(me employees, v sv_visits) returns jsonb
@@ -146,7 +150,7 @@ language sql stable set search_path = public, private as $$
         case when v.source_id is null and v.source is not null then v.source end,
         case when v.type_id is null and v.visit_type is not null then v.visit_type end] || v.projects, null)),
     'remarks', coalesce(v.remarks, ''),
-    'canEdit', private.is_manager(me) or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id)))
+    'canEdit', private.sv_admin(me) or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id)))
 $$;
 
 create or replace function private.sv_group_json(g sv_groups) returns jsonb
@@ -167,10 +171,10 @@ create or replace function public.sv_meta(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
-  v_mgr boolean := private.is_manager(me);
+  v_mgr boolean := private.sv_admin(me);
   v_group uuid := private.sv_my_group(me.id);
 begin
-  if not v_mgr and v_group is null then raise exception 'Site Visits are for group members, HR and Admin.' using errcode = '42501'; end if;
+  if not v_mgr and v_group is null then raise exception 'Site Visits are for group members and Admin.' using errcode = '42501'; end if;
   return jsonb_build_object(
     'manager', v_mgr,
     'myGroupId', v_group,
@@ -182,7 +186,7 @@ begin
                         from employees e where e.status = 'Active'), '[]'::jsonb) else '[]'::jsonb end);
 end $$;
 
--- Groups (HR / Admin): add or edit. p: {id?, name, leaderId, memberIds[], projects: [{id?, name}]}
+-- Groups (Admin): add or edit. p: {id?, name, leaderId, memberIds[], projects: [{id?, name}]}
 create or replace function public.sv_group_save(p_token text, p jsonb) returns uuid
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
@@ -195,7 +199,7 @@ declare
   pr jsonb;
   v_pid uuid; v_pname text;
 begin
-  if not private.is_manager(me) then raise exception 'Only HR or Admin can manage groups.' using errcode = '42501'; end if;
+  if not private.sv_admin(me) then raise exception 'Only Admin can manage groups.' using errcode = '42501'; end if;
   if v_name = '' then raise exception 'Enter the group name.' using errcode = '22023'; end if;
   if v_leader is null or not exists (select 1 from employees where id = v_leader) then raise exception 'Choose the group leader.' using errcode = '22023'; end if;
   if not (v_leader = any (v_members)) then v_members := v_members || v_leader; end if;
@@ -233,19 +237,19 @@ end $$;
 create or replace function public.sv_group_delete(p_token text, p_id uuid) returns void
 language plpgsql volatile security definer set search_path = public, private as $$
 begin
-  if not private.is_manager(private.session_employee(p_token)) then raise exception 'Only HR or Admin can manage groups.' using errcode = '42501'; end if;
+  if not private.sv_admin(private.session_employee(p_token)) then raise exception 'Only Admin can manage groups.' using errcode = '42501'; end if;
   delete from sv_groups where id = p_id;   -- its visits stay (group name kept on each visit)
 end $$;
 
--- Visits I may see in a date range: HR/Admin all; a leader their group's; others only the ones they did.
+-- Visits I may see in a date range: Admin all; a leader their group's; others only the ones they did.
 create or replace function public.sv_visits_list(p_token text, p_from date, p_to date) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
-  v_mgr boolean := private.is_manager(me);
+  v_mgr boolean := private.sv_admin(me);
   v_lead uuid := (select id from sv_groups where leader_id = me.id limit 1);
 begin
-  if not v_mgr and private.sv_my_group(me.id) is null then raise exception 'Site Visits are for group members, HR and Admin.' using errcode = '42501'; end if;
+  if not v_mgr and private.sv_my_group(me.id) is null then raise exception 'Site Visits are for group members and Admin.' using errcode = '42501'; end if;
   return coalesce((
     select jsonb_agg(private.sv_row(me, v) order by v.visit_date desc, v.created_at desc)
     from sv_visits v
@@ -262,22 +266,22 @@ declare
   v sv_visits;
 begin
   select * into v from sv_visits where id = p_visit;
-  if not found or not (private.is_manager(me) or v.done_by_id = me.id or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))) then
+  if not found or not (private.sv_admin(me) or v.done_by_id = me.id or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))) then
     raise exception 'Visit not found.' using errcode = 'P0002';
   end if;
   return coalesce((select jsonb_agg(private.sv_row(me, h) order by h.visit_date desc, h.created_at desc)
                    from sv_visits h where h.mobile = v.mobile), '[]'::jsonb);
 end $$;
 
--- For the add / upload screens (leaders, HR, Admin): earlier visits of these mobiles
+-- For the add / upload screens (leaders, Admin): earlier visits of these mobiles
 -- (last visit + every date / projects, to spot revisits and exact duplicates).
 create or replace function public.sv_lookup(p_token text, p_mobiles text[]) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
 begin
-  if not private.is_manager(me) and not exists (select 1 from sv_groups where leader_id = me.id) then
-    raise exception 'Only group leaders, HR and Admin add visits.' using errcode = '42501';
+  if not private.sv_admin(me) and not exists (select 1 from sv_groups where leader_id = me.id) then
+    raise exception 'Only group leaders and Admin add visits.' using errcode = '42501';
   end if;
   return coalesce((
     select jsonb_object_agg(m, jsonb_build_object(
@@ -288,7 +292,7 @@ begin
     from unnest(p_mobiles) m where exists (select 1 from sv_visits v where v.mobile = m)), '{}'::jsonb);
 end $$;
 
--- Add / edit visits for one group (its leader, HR or Admin). p_bulk: uploaded rows
+-- Add / edit visits for one group (its leader or Admin). p_bulk: uploaded rows
 -- (any past date); otherwise this month up to today.
 -- Row: {id?, date, doneById?, doneByName, customer, mobile, locationId, projectIds[], sourceId, typeId, remarks}
 -- (ids from Lists; no free text. A blank type is the "first visit" type.)
@@ -306,8 +310,8 @@ declare
 begin
   select * into g from sv_groups where id = p_group;
   if not found then raise exception 'Choose a group.' using errcode = '22023'; end if;
-  if not (private.is_manager(me) or g.leader_id = me.id) then
-    raise exception 'Only the group leader, HR or Admin can add or change visits.' using errcode = '42501';
+  if not (private.sv_admin(me) or g.leader_id = me.id) then
+    raise exception 'Only the group leader or Admin can add or change visits.' using errcode = '42501';
   end if;
   for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
     i := i + 1;
@@ -347,7 +351,7 @@ begin
       values (g.id, g.name, v_date, v_by, v_byname, v_cust, v_mobile, v_loc, v_pids, v_src, v_type, nullif(trim(coalesce(r ->> 'remarks', '')), ''), me.id);
     else
       select * into v_old from sv_visits where id = v_id;
-      if not found or not (private.is_manager(me) or v_old.group_id = g.id) then raise exception 'Visit not found.' using errcode = 'P0002'; end if;
+      if not found or not (private.sv_admin(me) or v_old.group_id = g.id) then raise exception 'Visit not found.' using errcode = 'P0002'; end if;
       -- Old text not in Lists stays until a Lists value replaces it.
       update sv_visits set visit_date = v_date, done_by_id = v_by, done_by_name = v_byname, customer_name = v_cust, mobile = v_mobile,
         location_id = v_loc, locality = case when v_loc is null then locality end,
@@ -370,8 +374,8 @@ declare
 begin
   select * into v from sv_visits where id = p_id;
   if not found then raise exception 'Visit not found.' using errcode = 'P0002'; end if;
-  if not (private.is_manager(me) or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))) then
-    raise exception 'Only the group leader, HR or Admin can delete visits.' using errcode = '42501';
+  if not (private.sv_admin(me) or (v.group_id is not null and private.sv_is_leader(me.id, v.group_id))) then
+    raise exception 'Only the group leader or Admin can delete visits.' using errcode = '42501';
   end if;
   delete from sv_visits where id = p_id;
 end $$;

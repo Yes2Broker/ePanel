@@ -141,15 +141,15 @@ begin
 end $$;
 
 -- ===========================================================================
--- Lists page (HR / Admin with the "Lists" switch)
+-- Lists page (Admin, with the "Lists" switch)
 -- ===========================================================================
 create or replace function private.lists_editor(p_token text) returns employees
 language plpgsql stable set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
 begin
-  if not (private.is_manager(me) and coalesce((private.permissions_json(me) ->> 'lists')::boolean, false)) then
-    raise exception 'Lists are for HR and Admin.' using errcode = '42501';
+  if not (me.role = 'Admin' and coalesce((private.permissions_json(me) ->> 'lists')::boolean, false)) then
+    raise exception 'Lists are for Admin only.' using errcode = '42501';
   end if;
   return me;
 end $$;

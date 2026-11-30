@@ -13,7 +13,7 @@ import { blankDraft, projectChoices, rowNotes, rowProblem, toInput, typeIdOf, Vi
 import { useListOptions } from "@/lib/lists";
 import type { SvLookup, SvMeta } from "@/types";
 
-/** Leader (or HR/Admin): many rows at once, then Save all. */
+/** Leader (or Admin): many rows at once, then Save all. */
 export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; groupId?: string | null; onSaved: () => void }) {
   const toast = useToast();
   const today = todayISO();

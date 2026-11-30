@@ -23,7 +23,7 @@ export default function SiteVisitsPage() {
   const [tab, setTab] = useState<Tab>("visits");
   const m = meta.data;
   // People in several groups switch between them. They add visits only in groups they lead;
-  // elsewhere they only see the visits they did. HR / Admin see every group (filters on the list).
+  // elsewhere they only see the visits they did. Admin sees every group (filters on the list).
   const [picked, setPicked] = useState<string | null>(null);
   const current = m && !m.manager ? (picked && m.groups.some((g) => g.id === picked) ? picked : m.leaderOf ?? m.myGroupId) : null;
   const leads = !!m && !!current && (m.leaderOfIds ?? (m.leaderOf ? [m.leaderOf] : [])).includes(current);
@@ -37,7 +37,7 @@ export default function SiteVisitsPage() {
   const group = m?.groups.find((g) => g.id === current);
   const switchTo = (id: string) => { setPicked(id); if (!(m?.leaderOfIds ?? []).includes(id)) setTab("visits"); };
 
-  if (!allowed) return <EmptyState icon={MapPin} title="Site Visits are for group members, HR and Admin" />;
+  if (!allowed) return <EmptyState icon={MapPin} title="Site Visits are for group members and Admin" />;
   return (
     <div className="space-y-4">
       <PageHeader title="Site Visits" subtitle={m ? (m.manager ? "All groups" : group ? `${group.name}${leads ? " · you lead this group" : " · view only"}` : undefined) : undefined} />

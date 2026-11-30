@@ -13,7 +13,7 @@ import { api, errorMessage } from "@/lib/api";
 import { NOT_IN_LIST_NOTE, pickable, useListOptions } from "@/lib/lists";
 import type { SvGroup, SvMeta } from "@/types";
 
-/** HR / Admin: groups (name, leader, members, projects). */
+/** Admin: groups (name, leader, members, projects). */
 export function Groups({ meta, onChanged }: { meta: SvMeta; onChanged: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState<SvGroup | "new" | null>(null);

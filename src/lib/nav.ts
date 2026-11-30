@@ -40,7 +40,7 @@ function itemsFor(user: Employee, permissions: Permissions | null) {
     leaderboard: can("leaderboard") && ({ href: "/leaderboard", label: "Leaderboard", short: "Leaders", icon: Trophy, external: true } as NavItem),
     builderData: (can("builderData") || can("builderManage")) && ({ href: "/builder-data", label: "Builder Data", short: "Builder", icon: Building2 } as NavItem),
     analytics: user.role === "Admin" && can("analytics") && ({ href: ANALYTICS_URL, label: "Analytics", icon: BarChart3, external: true } as NavItem),
-    lists: isManager && can("lists") && ({ href: "/lists", label: "Lists", icon: ListChecks } as NavItem),
+    lists: user.role === "Admin" && can("lists") && ({ href: "/lists", label: "Lists", icon: ListChecks } as NavItem),
     permissions: isManager && ({ href: "/admin/permissions", label: "Permissions", icon: ShieldCheck } as NavItem),
     profile: { href: "/profile", label: "Profile", icon: User } as NavItem,
     settings: { href: "/settings", label: "Settings", icon: Settings } as NavItem,

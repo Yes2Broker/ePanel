@@ -25,13 +25,13 @@ const TABS: { value: ListKind; label: string; one: string }[] = [
 ];
 const records = (n: number) => `used in ${n} record${n === 1 ? "" : "s"}`;
 
-/** Lists (HR / Admin): the one place names come from. Builder Data is separate. */
+/** Lists (Admin only): the one place names come from. Builder Data is separate. */
 export default function ListsPage() {
   const { user, permissions } = useSession();
-  const allowed = (user?.role === "HR" || user?.role === "Admin") && !!permissions?.lists;
+  const allowed = user?.role === "Admin" && !!permissions?.lists;
   const [tab, setTab] = useState<ListKind>("project");
   useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t && TABS.some((x) => x.value === t)) setTab(t as ListKind); }, []);
-  if (!allowed) return <EmptyState icon={ListChecks} title="Lists are for HR and Admin" />;
+  if (!allowed) return <EmptyState icon={ListChecks} title="Lists are for Admin only" />;
   return (
     // pb-20: the last row's switch stays clear of the floating Assist button.
     <div className="space-y-4 pb-20">

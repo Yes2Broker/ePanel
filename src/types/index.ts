@@ -35,7 +35,7 @@ export const MODULE_KEYS = [
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 export type Permissions = Record<ModuleKey, boolean> & {
-  /** Site Visits register: HR / Admin, or anyone in a visit group (not a Permissions switch). */ siteVisits?: boolean;
+  /** Site Visits register: Admin, or anyone in a visit group (not a Permissions switch). */ siteVisits?: boolean;
 };
 
 export interface EmployeeDashboard {

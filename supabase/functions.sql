@@ -90,20 +90,20 @@ language sql stable as $$
     when 'assist' then true
     -- Leaderboard: off for everyone (incl. new people) until switched on (leaderboard.sql turns it on for EMP001).
     when 'leaderboard' then false
-    -- Lists page (lists.sql): HR / Admin only.
-    when 'lists' then e.role in ('HR','Admin')
+    -- Lists page (lists.sql): Admin only.
+    when 'lists' then e.role = 'Admin'
     else false
   end
 $$;
 
--- Site Visits register (site_visits_register.sql): HR / Admin, and anyone in a visit group.
+-- Site Visits register (site_visits_register.sql): Admin, and anyone in a visit group.
 -- Not a switch on the Permissions page; groups decide it. False until that file is run.
 create or replace function private.sv_access(e public.employees) returns boolean
 language plpgsql stable set search_path = public, private as $$
 declare
   ok boolean := false;
 begin
-  if e.role in ('HR','Admin') then return true; end if;
+  if e.role = 'Admin' then return true; end if;
   if to_regclass('public.sv_group_members') is null then return false; end if;
   execute 'select exists (select 1 from public.sv_group_members where employee_id = $1)' into ok using e.id;
   return ok;
@@ -131,7 +131,7 @@ language sql stable set search_path = public, private as $$
   -- Analytics is for Admins only, whatever is saved.
   select jsonb_object_agg(m.module, coalesce(p.enabled, private.default_permission(e, m.module))
                                     and (m.module <> 'analytics' or e.role = 'Admin')
-                                    and (m.module <> 'lists' or e.role in ('HR','Admin')))
+                                    and (m.module <> 'lists' or e.role = 'Admin'))
          || jsonb_build_object('siteVisits', private.sv_access(e))
   from unnest(private.modules()) as m(module)
   left join employee_permissions p on p.employee_id = e.id and p.module = m.module

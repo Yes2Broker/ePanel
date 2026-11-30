@@ -29,4 +29,4 @@ export function pickable(o: ListOptions | null, kind: ListKind, keep: (string | 
 }
 export const listName = (o: ListOptions | null, kind: ListKind, id: string | null | undefined) => (id ? o?.[kind].find((i) => i.id === id)?.name ?? "" : "");
 
-export const NOT_IN_LIST_NOTE = "Not in the list? Ask HR/Admin to add it.";
+export const NOT_IN_LIST_NOTE = "Not in the list? Ask Admin to add it.";
