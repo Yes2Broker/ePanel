@@ -83,7 +83,7 @@ language sql stable set search_path = public, private as $$
     'phoneVisible', private.sv_phone_visible(me, v),
     'locationId', v.location_id, 'locality', coalesce((select name from list_items where id = v.location_id), v.locality, ''),
     'projectIds', to_jsonb(v.project_ids),
-    'projects', coalesce((select jsonb_agg(p.name order by x.n) from unnest(v.project_ids) with ordinality x(id, n) join projects p on p.id = x.id), '[]'::jsonb) || to_jsonb(v.projects),
+    'projects', coalesce((select jsonb_agg(p.name order by x.n) from unnest(v.project_ids) with ordinality x(id, n) join lists_projects p on p.id = x.id), '[]'::jsonb) || to_jsonb(v.projects),
     'sourceId', v.source_id, 'source', coalesce((select name from list_items where id = v.source_id), v.source, ''),
     'typeId', v.type_id, 'type', coalesce((select name from list_items where id = v.type_id), v.visit_type, ''),
     'typeRole', coalesce((select role from list_items where id = v.type_id), ''),
@@ -152,7 +152,7 @@ begin
     delete from sv_group_projects where group_id = v_id;
     for pr in select * from jsonb_array_elements(coalesce(p -> 'projects', '[]'::jsonb)) loop
       v_pid := null; v_pname := null;
-      select id, name into v_pid, v_pname from projects
+      select id, name into v_pid, v_pname from lists_projects
       where id::text = nullif(pr ->> 'id', '') or lower(name) = lower(trim(coalesce(pr ->> 'name', '')))
       order by (id::text = nullif(pr ->> 'id', '')) desc nulls last limit 1;
       if v_pid is null then raise exception 'Pick the group''s projects from Lists (%).', pr ->> 'name' using errcode = '22023'; end if;
@@ -264,7 +264,7 @@ begin
     v_type := coalesce((select id from list_items where kind = 'visit_type' and id::text = nullif(r ->> 'typeId', '')),
                        case when nullif(r ->> 'typeId', '') is null then (select id from list_items where kind = 'visit_type' and role = 'first') end);
     if v_type is null and nullif(r ->> 'typeId', '') is not null then raise exception 'Row % (%): pick the visit type from Lists.', i, v_cust using errcode = '22023'; end if;
-    v_pids := array(select distinct p.id from jsonb_array_elements_text(coalesce(r -> 'projectIds', '[]'::jsonb)) x join projects p on p.id::text = x);
+    v_pids := array(select distinct p.id from jsonb_array_elements_text(coalesce(r -> 'projectIds', '[]'::jsonb)) x join lists_projects p on p.id::text = x);
     if cardinality(v_pids) <> (select count(distinct x) from jsonb_array_elements_text(coalesce(r -> 'projectIds', '[]'::jsonb)) x) then
       raise exception 'Row % (%): pick the projects from Lists.', i, v_cust using errcode = '22023';
     end if;
@@ -350,10 +350,10 @@ begin
   end if;
   -- Projects come from Lists only (plus the pinned "Resale property"); an unchanged old name may stay.
   if v_pid is not null then
-    if not exists (select 1 from projects where id = v_pid) then raise exception 'Pick the project from the list.' using errcode = '22023'; end if;
+    if not exists (select 1 from lists_projects where id = v_pid) then raise exception 'Pick the project from the list.' using errcode = '22023'; end if;
     v_pname := null;
   elsif v_pname is not null and v_pname <> 'Resale property' and v_pname not like 'Resale – %' then
-    select id into v_pid from projects where lower(name) = lower(v_pname);
+    select id into v_pid from lists_projects where lower(name) = lower(v_pname);
     if v_pid is not null then v_pname := null;
     elsif v_id is null or v_pname is distinct from v_old.project_name then
       raise exception 'Pick the project for % from the list. Not in the list? Ask Admin to add it.', v_name using errcode = '22023';

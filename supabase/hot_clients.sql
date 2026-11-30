@@ -58,9 +58,9 @@ create table if not exists hot_client_report_snaps (
 alter table hot_client_report_snaps enable row level security;
 revoke all on hot_client_report_snaps from anon, authenticated;
 
--- The project now comes from Lists (the projects table), not Builder Data. project_name only
+-- The project now comes from Lists (the lists_projects table), not Builder Data or Daily Reports. project_name only
 -- keeps "Resale property" / "Resale – note" (and old text not in Lists yet, see lists.sql).
-alter table hot_clients add column if not exists list_project_id uuid references projects(id);
+alter table hot_clients add column if not exists list_project_id uuid references lists_projects(id);
 
 alter table hot_clients enable row level security;
 alter table hot_client_changes enable row level security;
@@ -76,7 +76,7 @@ $$;
 
 create or replace function private.hc_project_name(p_id uuid, p_text text) returns text
 language sql stable set search_path = public as $$
-  select coalesce((select name from projects where id = p_id), p_text, '')
+  select coalesce((select name from lists_projects where id = p_id), p_text, '')
 $$;
 
 create or replace function private.hc_json(h hot_clients) returns jsonb
@@ -138,10 +138,10 @@ begin
   end if;
   -- Projects come from Lists only (plus the pinned "Resale property"); an unchanged old name may stay.
   if v_pid is not null then
-    if not exists (select 1 from projects where id = v_pid) then raise exception 'Pick the project from the list.' using errcode = '22023'; end if;
+    if not exists (select 1 from lists_projects where id = v_pid) then raise exception 'Pick the project from the list.' using errcode = '22023'; end if;
     v_pname := null;
   elsif v_pname is not null and v_pname <> 'Resale property' and v_pname not like 'Resale – %' then
-    select id into v_pid from projects where lower(name) = lower(v_pname);
+    select id into v_pid from lists_projects where lower(name) = lower(v_pname);
     if v_pid is not null then v_pname := null;
     elsif v_id is null or v_pname is distinct from v_old.project_name then
       raise exception 'Pick the project for % from the list. Not in the list? Ask Admin to add it.', v_name using errcode = '22023';
@@ -225,7 +225,7 @@ declare
   v_me employees := private.session_employee(p_token);
 begin
   if not private.hc_allowed(v_me) then return '[]'::jsonb; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by lower(name)) from projects where status = 'Active'), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by lower(name)) from lists_projects where status = 'Active'), '[]'::jsonb);
 end $$;
 
 -- Report + its hot client changes in one save (all or nothing).

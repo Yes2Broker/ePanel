@@ -1,7 +1,8 @@
 -- ===========================================================================
 -- Lists: the one place the panel's names come from.
---   Projects     -> the projects table (Sole Selling reports, Permissions, Hot & warm
---                   clients, Site Visits). Builder Data keeps its own projects (untouched).
+--   Projects     -> the lists_projects table (Hot & warm clients, Site Visits). Daily
+--                   Reports keep their own projects table (Reports > Projects); see
+--                   split_projects.sql. Builder Data keeps its own projects (untouched).
 --   Locations, Sources, Visit types, Departments, Designations -> list_items.
 -- Records store ids, so a rename or merge shows everywhere at once. Departments and
 -- visit types also carry a fixed "role" (sales, hr, first visit, ...) that logic uses,
@@ -27,11 +28,11 @@ begin
   update employees e set designation_id = li.id from list_items li
   where e.designation_id is null and li.kind = 'designation' and lower(li.name) = lower(private.list_norm(e.designation));
 
-  update hot_clients h set list_project_id = p.id, project_name = null from projects p
+  update hot_clients h set list_project_id = p.id, project_name = null from lists_projects p
   where h.list_project_id is null and h.project_name is not null and h.project_name not like 'Resale%'
     and lower(private.list_norm(p.name)) = lower(private.list_norm(h.project_name));
 
-  update sv_group_projects gp set list_project_id = p.id, name = p.name from projects p
+  update sv_group_projects gp set list_project_id = p.id, name = p.name from lists_projects p
   where gp.list_project_id is null and lower(private.list_norm(p.name)) = lower(private.list_norm(gp.name));
   delete from sv_group_projects a using sv_group_projects b
   where a.group_id = b.group_id and a.list_project_id = b.list_project_id and a.id > b.id;
@@ -44,11 +45,11 @@ begin
   where v.type_id is null and v.visit_type is not null and li.kind = 'visit_type' and lower(li.name) = lower(private.list_norm(v.visit_type));
   update sv_visits v set
     project_ids = array(select distinct x from unnest(v.project_ids || array(
-      select p.id from unnest(v.projects) t join projects p on lower(private.list_norm(p.name)) = lower(private.list_norm(t)))) x),
+      select p.id from unnest(v.projects) t join lists_projects p on lower(private.list_norm(p.name)) = lower(private.list_norm(t)))) x),
     projects = array(select t from unnest(v.projects) t
-      where not exists (select 1 from projects p where lower(private.list_norm(p.name)) = lower(private.list_norm(t))))
+      where not exists (select 1 from lists_projects p where lower(private.list_norm(p.name)) = lower(private.list_norm(t))))
   where cardinality(v.projects) > 0
-    and exists (select 1 from unnest(v.projects) t join projects p on lower(private.list_norm(p.name)) = lower(private.list_norm(t)));
+    and exists (select 1 from unnest(v.projects) t join lists_projects p on lower(private.list_norm(p.name)) = lower(private.list_norm(t)));
 end $$;
 
 -- Employees: the department / designation text always shows the Lists name.
@@ -111,20 +112,20 @@ begin
     and not exists (select 1 from list_items li where li.kind = 'designation' and lower(li.name) = lower(private.list_norm(designation)))
   on conflict do nothing;
 
-  -- Projects: Sole Selling projects are already there. Add names used by hot clients
+  -- Projects (Lists' own table): add names used by hot clients
   -- (Builder Data ids turned into their name first) and by Site Visits groups.
   update hot_clients h set project_name = bp.name, project_id = null
   from builder_projects bp where h.list_project_id is null and h.project_id = bp.id;
   update hot_clients set project_id = null where project_id is not null;
   update sv_group_projects gp set name = bp.name
   from builder_projects bp where gp.list_project_id is null and gp.project_id = bp.id;
-  insert into projects (name)
+  insert into lists_projects (name)
   select distinct on (lower(n)) n from (
     select private.list_norm(project_name) n from hot_clients
     where list_project_id is null and project_name is not null and project_name not like 'Resale%'
     union all
     select private.list_norm(name) from sv_group_projects where list_project_id is null) x
-  where n <> '' and not exists (select 1 from projects p where lower(private.list_norm(p.name)) = lower(n))
+  where n <> '' and not exists (select 1 from lists_projects p where lower(private.list_norm(p.name)) = lower(n))
   on conflict do nothing;
 
   -- Locations: names already used in Site Visits.
@@ -168,11 +169,7 @@ language plpgsql stable set search_path = public, private as $$
 begin
   return case p_kind
     when 'project' then
-        (select count(*) from sales_reports where project_id = p_id)
-      + (select count(*) from employee_projects where project_id = p_id)
-      + (select count(*) from site_visits where project_id = p_id)
-      + (select count(*) from visit_actions where project_id = p_id)
-      + (select count(*) from hot_clients where list_project_id = p_id)
+        (select count(*) from hot_clients where list_project_id = p_id)
       + (select count(*) from sv_group_projects where list_project_id = p_id)
       + (select count(*) from sv_visits where p_id = any (project_ids))
     when 'location' then (select count(*) from sv_visits where location_id = p_id)
@@ -208,7 +205,7 @@ begin
   return jsonb_build_object(
     'items', coalesce(case when p_kind = 'project' then
         (select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'active', p.status = 'Active', 'role', null,
-           'used', private.list_used('project', p.id)) order by lower(p.name)) from projects p)
+           'used', private.list_used('project', p.id)) order by lower(p.name)) from lists_projects p)
       else
         (select jsonb_agg(jsonb_build_object('id', li.id, 'name', li.name, 'active', li.active, 'role', li.role,
            'used', private.list_used(li.kind, li.id)) order by lower(li.name)) from list_items li where li.kind = p_kind)
@@ -229,12 +226,12 @@ begin
   if v_name = '' then raise exception 'Enter the name.' using errcode = '22023'; end if;
   if length(v_name) > 120 then raise exception 'Keep the name under 120 characters.' using errcode = '22023'; end if;
   if p_kind = 'project' then
-    if exists (select 1 from projects where lower(private.list_norm(name)) = lower(v_name) and id is distinct from p_id) then
+    if exists (select 1 from lists_projects where lower(private.list_norm(name)) = lower(v_name) and id is distinct from p_id) then
       raise exception '"%" is already in the list.', v_name using errcode = '23505';
     end if;
-    if p_id is null then insert into projects (name) values (v_name) returning id into v_id;
+    if p_id is null then insert into lists_projects (name) values (v_name) returning id into v_id;
     else
-      update projects set name = v_name where id = p_id returning id into v_id;
+      update lists_projects set name = v_name where id = p_id returning id into v_id;
       if v_id is null then raise exception 'Not found.' using errcode = 'P0002'; end if;
       update sv_group_projects set name = v_name where list_project_id = p_id;
     end if;
@@ -265,7 +262,7 @@ begin
   perform private.lists_editor(p_token);
   perform private.list_kind_ok(p_kind);
   if p_kind = 'project' then
-    update projects set status = case when p_active then 'Active' else 'Closed' end where id = p_id;
+    update lists_projects set status = case when p_active then 'Active' else 'Closed' end where id = p_id;
   else
     update list_items set active = coalesce(p_active, true) where id = p_id and kind = p_kind;
   end if;
@@ -285,28 +282,16 @@ begin
   if p_from is null or p_into is null or p_from = p_into then raise exception 'Pick two different items.' using errcode = '22023'; end if;
   n := private.list_used(p_kind, p_from);
   if p_kind = 'project' then
-    if (select count(*) from projects where id in (p_from, p_into)) <> 2 then raise exception 'Not found.' using errcode = 'P0002'; end if;
-    -- One live report per person, day and project: both on the same day can't become one.
-    select count(*) into v_clash from sales_reports x join sales_reports y
-      on y.employee_id = x.employee_id and y.report_date = x.report_date and y.report_type = x.report_type
-     and y.project_id = p_into and y.deleted_at is null
-    where x.project_id = p_from and x.deleted_at is null;
-    if v_clash > 0 then
-      raise exception 'Can''t merge: % report(s) were filed for both projects on the same day. Delete one of each pair first.', v_clash using errcode = '23505';
-    end if;
-    update sales_reports set project_id = p_into where project_id = p_from;
-    update site_visits set project_id = p_into where project_id = p_from;
-    update visit_actions set project_id = p_into where project_id = p_from;
-    insert into employee_projects (employee_id, project_id) select employee_id, p_into from employee_projects where project_id = p_from on conflict do nothing;
-    delete from employee_projects where project_id = p_from;
+    if (select count(*) from lists_projects where id in (p_from, p_into)) <> 2 then raise exception 'Not found.' using errcode = 'P0002'; end if;
+    -- Lists projects only: Daily Reports projects are a separate table, never touched here.
     update hot_clients set list_project_id = p_into where list_project_id = p_from;
     insert into sv_group_projects (group_id, list_project_id, name)
-    select distinct gp.group_id, p_into, (select name from projects where id = p_into) from sv_group_projects gp
+    select distinct gp.group_id, p_into, (select name from lists_projects where id = p_into) from sv_group_projects gp
     where gp.list_project_id = p_from and not exists (select 1 from sv_group_projects o where o.group_id = gp.group_id and o.list_project_id = p_into);
     delete from sv_group_projects where list_project_id = p_from;
     update sv_visits set project_ids = array(select distinct case when x = p_from then p_into else x end from unnest(project_ids) x)
     where p_from = any (project_ids);
-    delete from projects where id = p_from;
+    delete from lists_projects where id = p_from;
   else
     select * into a from list_items where id = p_from and kind = p_kind;
     select * into b from list_items where id = p_into and kind = p_kind;
@@ -339,7 +324,7 @@ language plpgsql stable security definer set search_path = public, private as $$
 begin
   perform private.session_employee(p_token);
   return jsonb_build_object(
-    'project', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', status = 'Active', 'role', null) order by lower(name)) from projects), '[]'::jsonb),
+    'project', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', status = 'Active', 'role', null) order by lower(name)) from lists_projects), '[]'::jsonb),
     'location', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by lower(name)) from list_items where kind = 'location'), '[]'::jsonb),
     'source', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by created_at, lower(name)) from list_items where kind = 'source'), '[]'::jsonb),
     'visit_type', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'active', active, 'role', role) order by created_at, lower(name)) from list_items where kind = 'visit_type'), '[]'::jsonb),

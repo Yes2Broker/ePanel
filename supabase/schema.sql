@@ -52,6 +52,17 @@ create unique index if not exists list_items_name_idx on list_items (kind, lower
 create unique index if not exists list_items_role_idx on list_items (kind, role) where role is not null;
 alter table list_items enable row level security;
 revoke all on list_items from anon, authenticated;
+-- Lists' own projects (Hot & warm clients, Site Visits). Separate from the Daily Reports
+-- projects table (reports.sql): adding a name in one never adds it to the other.
+create table if not exists lists_projects (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) > 0),
+  status text not null default 'Active' check (status in ('Active','Closed')),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists lists_projects_name_idx on lists_projects (lower(name));
+alter table lists_projects enable row level security;
+revoke all on lists_projects from anon, authenticated;
 -- The text columns stay as the shown name (kept in step by lists.sql); the ids are the truth.
 alter table employees add column if not exists department_id uuid references list_items(id);
 alter table employees add column if not exists designation_id uuid references list_items(id);

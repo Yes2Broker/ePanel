@@ -33,10 +33,10 @@ language sql stable set search_path = public as $$
     'members', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name) order by e.id = g.leader_id desc, e.name)
                           from sv_group_members m join employees e on e.id = m.employee_id where m.group_id = g.id and e.status = 'Active'), '[]'::jsonb),
     'projects', case when g.all_projects then
-        coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)) from projects p where p.status = 'Active'), '[]'::jsonb)
+        coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)) from lists_projects p where p.status = 'Active'), '[]'::jsonb)
       else
         coalesce((select jsonb_agg(jsonb_build_object('id', gp.list_project_id, 'name', coalesce(p.name, gp.name)) order by gp.id)
-                  from sv_group_projects gp left join projects p on p.id = gp.list_project_id where gp.group_id = g.id), '[]'::jsonb)
+                  from sv_group_projects gp left join lists_projects p on p.id = gp.list_project_id where gp.group_id = g.id), '[]'::jsonb)
       end)
 $$;
 
@@ -97,7 +97,7 @@ begin
     delete from sv_group_projects where group_id = v_id;
     for pr in select * from jsonb_array_elements(coalesce(p -> 'projects', '[]'::jsonb)) loop
       v_pid := null; v_pname := null;
-      select id, name into v_pid, v_pname from projects
+      select id, name into v_pid, v_pname from lists_projects
       where id::text = nullif(pr ->> 'id', '') or lower(name) = lower(trim(coalesce(pr ->> 'name', '')))
       order by (id::text = nullif(pr ->> 'id', '')) desc nulls last limit 1;
       if v_pid is null then raise exception 'Pick the group''s projects from Lists (%).', pr ->> 'name' using errcode = '22023'; end if;
