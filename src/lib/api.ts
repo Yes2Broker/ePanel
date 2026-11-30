@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange,
 } from "@/types";
 
@@ -115,6 +115,15 @@ export const api = {
   assetHistory: (kind: AssetKind, id: string) => rpc<{ employee: string | null; employeeId: string | null; from: string; to: string | null; by: string | null; endedBy: string | null }[]>("asset_history_list", { p_kind: kind, p_id: id }),
   employeeAssets: (id: string) => rpc<{ sims: string[]; emails: string[] }>("employee_assets", { p_emp: id }),
   builderList: () => rpc<BuilderList>("builder_list"),
+  // Site Visits register (separate from Daily Reports)
+  svMeta: () => rpc<SvMeta>("sv_meta"),
+  svList: (from: string | null, to: string | null) => rpc<SvVisit[]>("sv_visits_list", { p_from: from, p_to: to }),
+  svHistory: (visitId: string) => rpc<SvVisit[]>("sv_history", { p_visit: visitId }),
+  svLookup: (mobiles: string[]) => rpc<SvLookup>("sv_lookup", { p_mobiles: mobiles }),
+  svSave: (groupId: string, rows: SvRowInput[], bulk: boolean) => rpc<number>("sv_visits_save", { p_group: groupId, p_rows: rows, p_bulk: bulk }),
+  svDelete: (id: string) => rpc<void>("sv_visit_delete", { p_id: id }),
+  svGroupSave: (g: SvGroupInput) => rpc<string>("sv_group_save", { p: g }),
+  svGroupDelete: (id: string) => rpc<void>("sv_group_delete", { p_id: id }),
   leaderboard: (month: string | null) => rpc<Leaderboard>("leaderboard", { p_month: month ? `${month}-01` : null }),
   leaderboardBanner: () => rpc<LbBanner>("leaderboard_banner"),
   leaderboardGoalSet: (month: string, category: "visits" | "closures", target: number | null) =>

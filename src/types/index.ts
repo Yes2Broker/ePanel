@@ -30,7 +30,9 @@ export const MODULE_KEYS = [
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
-export type Permissions = Record<ModuleKey, boolean>;
+export type Permissions = Record<ModuleKey, boolean> & {
+  /** Site Visits register: HR / Admin, or anyone in a visit group (not a Permissions switch). */ siteVisits?: boolean;
+};
 
 export interface EmployeeDashboard {
   recentReports: { id: string; date: string; type: SalesReportType; title: string }[];
@@ -463,3 +465,22 @@ export interface HotReportBlock {
   won: { name: string; project: string }[]; lost: { name: string; project: string }[];
 }
 export interface HotChange { field: string; old: string | null; new: string | null; by: string | null; at: string }
+
+// Site Visits register (separate from Daily Reports)
+export const SV_SOURCES = ["Walk In", "Facebook/Digital Marketing", "Housing", "99 Acres", "Magicbricks", "Paid Data", "Channel Partner", "Reference", "Call Received", "Other Paid"] as const;
+export const SV_TYPES = ["First visit", "Revisit", "Closure meeting", "Booking", "Rent"] as const;
+export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
+export interface SvMeta {
+  manager: boolean; myGroupId: string | null; leaderOf: string | null; groups: SvGroup[];
+  localities: string[]; builderProjects: string[]; employees: { id: string; name: string; groupId: string | null }[];
+}
+export interface SvVisit {
+  id: string; groupId: string | null; group: string; date: string; doneById: string | null; doneBy: string;
+  customer: string; mobile: string; phoneVisible: boolean; locality: string; projects: string[]; source: string; type: string; remarks: string; canEdit: boolean;
+}
+export interface SvRowInput {
+  id?: string; date: string; doneById: string | null; doneByName: string; customer: string; mobile: string;
+  locality: string; projects: string[]; source: string; type: string; remarks: string;
+}
+export type SvLookup = Record<string, { last: { id: string; date: string; doneBy: string; group: string }; visits: { id: string; date: string; projects: string[] }[] }>;
+export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; projects: { id: string | null; name: string }[] }

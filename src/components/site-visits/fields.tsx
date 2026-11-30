@@ -1,0 +1,155 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { History, AlertTriangle, Trash2, X } from "lucide-react";
+import { DatePicker, Select } from "@/components/ui/pickers";
+import { inputCls } from "@/components/ui/modal";
+import { SuggestInput } from "@/components/employees/suggest-input";
+import { cleanMobile, dayLabel } from "@/lib/site-visits";
+import { cn, todayISO } from "@/lib/utils";
+import { SV_SOURCES, SV_TYPES, type SvGroup, type SvLookup, type SvRowInput } from "@/types";
+
+export const OTHER = "__other";
+
+/** Several values: pick from the list or type any (Enter / comma adds). */
+export function ChipsInput({ value, onChange, options, label, placeholder }: {
+  value: string[]; onChange: (v: string[]) => void; options: string[]; label: string; placeholder?: string;
+}) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const lower = new Set(value.map((v) => v.toLowerCase()));
+  const shown = options.filter((o) => !lower.has(o.toLowerCase()) && (!q.trim() || o.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 40);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const add = (v: string) => {
+    const t = v.trim().replace(/,$/, "").trim();
+    if (t && !lower.has(t.toLowerCase())) onChange([...value, options.find((o) => o.toLowerCase() === t.toLowerCase()) ?? t]);
+    setQ(""); setActive(0);
+  };
+  return (
+    <div ref={box} className="relative">
+      <div className={cn(inputCls, "flex flex-wrap items-center gap-1.5 py-1.5")} onClick={() => box.current?.querySelector("input")?.focus()}>
+        {value.map((v) => (
+          <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-ink">
+            <span className="truncate">{v}</span>
+            <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(value.filter((x) => x !== v))} className="-mr-1 rounded-full p-0.5 text-ink-faint hover:text-ink"><X className="h-3 w-3" /></button>
+          </span>
+        ))}
+        <input value={q} aria-label={label} placeholder={value.length ? "" : placeholder} autoComplete="off"
+          role="combobox" aria-expanded={open} aria-controls={id}
+          onFocus={() => setOpen(true)} onChange={(e) => { if (e.target.value.endsWith(",")) add(e.target.value); else { setQ(e.target.value); setOpen(true); setActive(0); } }}
+          onBlur={() => { if (q.trim()) add(q); }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, shown.length - 1)); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+            else if (e.key === "Enter") { e.preventDefault(); add(q.trim() && shown[active] ? shown[active] : q); }
+            else if (e.key === "Backspace" && !q && value.length) onChange(value.slice(0, -1));
+            else if (e.key === "Escape" && open) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setOpen(false); }
+          }}
+          className="min-w-[6rem] flex-1 bg-transparent py-1 text-base outline-none placeholder:text-ink-faint sm:text-sm" />
+      </div>
+      {open && (shown.length > 0 || q.trim()) && (
+        <ul id={id} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-surface-border bg-white p-1 shadow-lg">
+          {shown.map((o, i) => (
+            <li key={o} role="option" aria-selected={i === active}>
+              <button type="button" onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => add(o)}
+                className={cn("w-full rounded-lg px-3 py-2 text-left text-sm text-ink", i === active && "bg-surface")}>{o}</button>
+            </li>
+          ))}
+          {!shown.length && <li className="px-3 py-2 text-sm text-ink-faint">Press Enter to add &quot;{q.trim()}&quot;</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean }
+export const blankDraft = (date: string): Draft => ({
+  key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
+  locality: "", projects: [], source: "", type: "First visit", remarks: "",
+});
+
+/** "Visited before …" and "already saved" notes for one row, from the lookup. */
+export function rowNotes(d: Draft, lookup: SvLookup, others: Draft[]) {
+  const m = cleanMobile(d.mobile);
+  if (!m) return { before: null as string | null, dup: false };
+  const hit = lookup[m];
+  const prior = hit?.visits.filter((v) => v.id !== d.id) ?? [];
+  const last = hit && hit.last.id !== d.id ? hit.last : null;
+  const before = last ? `Visited before: ${dayLabel(last.date)} by ${last.doneBy.split(" ")[0]} (${last.group})` : null;
+  const overlap = (a: string[], b: string[]) => (!a.length && !b.length) || a.some((p) => b.some((q) => q.toLowerCase() === p.toLowerCase()));
+  const dup = prior.some((v) => v.date === d.date && overlap(v.projects, d.projects))
+    || others.some((o) => o.key !== d.key && cleanMobile(o.mobile) === m && o.date === d.date && overlap(o.projects, d.projects));
+  return { before, dup };
+}
+
+/** One visit's fields (add rows and the edit popup). */
+export function VisitFields({ d, group, onChange, onRemove, localities, projects, notes, minDate, index }: {
+  d: Draft; group: SvGroup; onChange: (patch: Partial<Draft>) => void; onRemove?: () => void;
+  localities: string[]; projects: string[]; notes: { before: string | null; dup: boolean }; minDate?: string; index?: number;
+}) {
+  const today = todayISO();
+  const mobileBad = d.mobile.trim() !== "" && !cleanMobile(d.mobile);
+  const by = d.doneById ?? (d.other ? OTHER : "");
+  const label = (s: string) => (index ? `${s}, row ${index}` : s);
+  return (
+    <div className="space-y-3" data-visit-row={index}>
+      {index !== undefined && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Row {index}</p>
+          {onRemove && <button type="button" onClick={onRemove} aria-label={`Remove row ${index}`} className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface hover:text-status-danger"><Trash2 className="h-4 w-4" /></button>}
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <L t="Date"><DatePicker variant="field" value={d.date} min={minDate} max={today} onChange={(v) => onChange({ date: v })} ariaLabel={label("Date")} className="w-full" /></L>
+        <L t="Visit done by">
+          <Select variant="field" value={by} ariaLabel={label("Visit done by")} placeholder="Choose" className="w-full"
+            options={[...group.members.map((m) => ({ value: m.id, label: m.name })), { value: OTHER, label: "Other" }]}
+            onChange={(v) => onChange(v === OTHER ? { doneById: null, other: true } : { doneById: v, doneByName: "", other: false })} />
+          {by === OTHER && <input value={d.doneByName} onChange={(e) => onChange({ doneByName: e.target.value })} placeholder="Name" aria-label={label("Other name")} className={cn(inputCls, "mt-1.5")} />}
+        </L>
+        <L t="Customer name"><input value={d.customer} onChange={(e) => onChange({ customer: e.target.value })} aria-label={label("Customer name")} className={inputCls} autoComplete="off" /></L>
+        <L t="Mobile">
+          <input value={d.mobile} inputMode="numeric" onChange={(e) => onChange({ mobile: e.target.value })} aria-label={label("Mobile")} aria-invalid={mobileBad} placeholder="10 digits"
+            onBlur={() => { const c = cleanMobile(d.mobile); if (c && c !== d.mobile) onChange({ mobile: c }); }}
+            className={cn(inputCls, mobileBad && "border-status-danger")} autoComplete="off" />
+          {mobileBad && <p className="mt-1 text-xs text-status-danger">Enter a 10-digit number.</p>}
+        </L>
+        <L t="Location"><SuggestInput label={label("Location")} value={d.locality} onChange={(v) => onChange({ locality: v })} suggestions={localities.map((l) => ({ value: l, note: "" }))} empty="Type the location" placeholder="Search or type" /></L>
+        <div className="sm:col-span-2 lg:col-span-1"><L t="Visited project(s)"><ChipsInput label={label("Visited projects")} value={d.projects} onChange={(v) => onChange({ projects: v })} options={projects} placeholder="Search or type" /></L></div>
+        <L t="Source"><Select variant="field" value={d.source} ariaLabel={label("Source")} placeholder="Choose" className="w-full" options={SV_SOURCES.map((s) => ({ value: s, label: s }))} onChange={(v) => onChange({ source: v })} /></L>
+        <L t="Visit type"><Select variant="field" value={d.type} ariaLabel={label("Visit type")} className="w-full" options={SV_TYPES.map((s) => ({ value: s, label: s }))} onChange={(v) => onChange({ type: v, typeTouched: true })} /></L>
+        <div className="sm:col-span-2 lg:col-span-4"><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
+      </div>
+      {notes.before && <p className="flex items-center gap-1.5 text-xs font-medium text-brand"><History className="h-3.5 w-3.5 shrink-0" aria-hidden />{notes.before}</p>}
+      {notes.dup && <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-status-warning"><AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />Duplicate: same date, mobile and project already entered.</p>}
+    </div>
+  );
+}
+
+function L({ t, children }: { t: string; children: React.ReactNode }) {
+  return <div><span className="mb-1 block text-xs font-medium text-ink-muted">{t}</span>{children}</div>;
+}
+
+export const toInput = (d: Draft): SvRowInput => ({
+  id: d.id, date: d.date, doneById: d.doneById, doneByName: d.doneById ? "" : d.doneByName.trim(), customer: d.customer.trim(),
+  mobile: cleanMobile(d.mobile) ?? d.mobile, locality: d.locality.trim(), projects: d.projects, source: d.source, type: d.type, remarks: d.remarks.trim(),
+});
+
+/** What's missing on a row, or null. */
+export function rowProblem(d: Draft, minDate?: string) {
+  if (!d.date) return "pick the date";
+  if (d.date > todayISO()) return "the date can't be in the future";
+  if (minDate && !d.id && d.date < minDate) return "pick a date in this month";
+  if (!d.doneById && !d.doneByName.trim()) return "choose who did the visit";
+  if (!d.customer.trim()) return "enter the customer name";
+  if (!cleanMobile(d.mobile)) return "enter a 10-digit mobile number";
+  return null;
+}
