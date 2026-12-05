@@ -79,7 +79,7 @@ export function ChipsInput({ value, onChange, options, label, placeholder, all, 
 /** locAuto: Location was filled from the project (a later project pick may refill it; a hand pick never is). */
 /** Auto flags (kept in the draft): locAuto = Location filled from a project; projAuto = project ids picked automatically;
  *  byAuto = "Visit done by" picked automatically. A group change drops every auto value (see cleanRowForGroup). */
-export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[]; locAuto?: boolean; projAuto?: string[]; byAuto?: boolean }
+export interface Draft extends SvRowInput { key: string; typeTouched?: boolean; other?: boolean; legacy?: string[]; locAuto?: boolean; projAuto?: string[]; byAuto?: boolean; /** Old imported visit: may keep "Others" and has no km rule. */ imported?: boolean }
 /** Picking projects: fill Location from the first picked project's Location when Location is empty
  *  or was filled this way before (never over a hand-picked one). */
 export function withProjectLocation(d: Draft, projectIds: string[], o: ListOptions | null): Partial<Draft> {
@@ -158,7 +158,9 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
         <L t="Visit done by">
           {/* Only the group's (active) members; no free-typed names. */}
           <Select variant="field" value={d.doneById ?? ""} ariaLabel={label("Visit done by")} placeholder="Choose" className="w-full"
-            options={group.members.map((m) => ({ value: m.id, label: m.name }))}
+            options={[...group.members.map((m) => ({ value: m.id, label: m.name })),
+              // An old visit by someone inactive keeps them (shown as "Others") until changed.
+              ...(d.doneById && !group.members.some((m) => m.id === d.doneById) ? [{ value: d.doneById, label: "Others" }] : [])]}
             onChange={(v, auto) => onChange({ doneById: v, doneByName: "", byAuto: !!auto })} />
         </L>
         <L t="Customer name"><input value={d.customer} onChange={(e) => onChange({ customer: e.target.value })} aria-label={label("Customer name")} className={inputCls} autoComplete="off" /></L>
@@ -217,9 +219,9 @@ export function rowProblem(d: Draft, minDate?: string, kmRequired?: boolean) {
   if (!d.date) return "pick the date";
   if (d.date > todayISO()) return "the date can't be in the future";
   if (minDate && !d.id && d.date < minDate) return "pick a date in this month";
-  if (!d.doneById) return "choose who did the visit";
+  if (!d.doneById && !d.imported) return "choose who did the visit";
   if (!d.customer.trim()) return "enter the customer name";
   if (!cleanMobile(d.mobile)) return "enter a 10-digit mobile number";
-  if (kmRequired && kmProblem(d.km)) return kmProblem(d.km)!.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
+  if (kmRequired && !d.imported && kmProblem(d.km)) return kmProblem(d.km)!.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
   return null;
 }

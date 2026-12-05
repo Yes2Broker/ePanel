@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, CalendarCheck, FileText, User, Settings,
-  Users, ShieldCheck, Building2, BarChart3, CalendarOff, Smartphone, Trophy, MapPin, ListChecks, LucideIcon,
+  Users, ShieldCheck, Building2, BarChart3, CalendarOff, Smartphone, Trophy, MapPin, ListChecks, Handshake, LucideIcon,
 } from "lucide-react";
 import { Employee, Permissions } from "@/types";
 import { FEATURES, FeatureKey, featureForPath, isFeatureEnabled, pageAccess } from "@/lib/features";
@@ -35,6 +35,7 @@ function itemsFor(user: Employee, permissions: Permissions | null) {
     reports: feature("reports", { href: "/reports", label: "Daily Reports", short: "Reports", icon: FileText }, pages.reports),
     leave: feature("leave", { href: "/leave", label: "Leave", icon: CalendarOff }, pages.leave),
     // Its own full-screen page, opened in a new tab (like Analytics).
+    closures: can("closuresView") && ({ href: "/closures", label: "Closures", icon: Handshake } as NavItem),
     siteVisits: !!permissions?.siteVisits && ({ href: "/site-visits", label: "Site Visits", short: "Visits", icon: MapPin } as NavItem),
     // Only with the "Leaderboard" permission (off by default).
     leaderboard: can("leaderboard") && ({ href: "/leaderboard", label: "Leaderboard", short: "Leaders", icon: Trophy, external: true } as NavItem),
@@ -52,7 +53,7 @@ const present = (items: (NavItem | false)[]) => items.filter((i): i is NavItem =
 /** Desktop / tablet sidebar. */
 export function navFor(user: Employee, permissions: Permissions | null): NavItem[] {
   const i = itemsFor(user, permissions);
-  return present([i.dashboard, i.employees, i.assets, i.attendance, i.reports, i.siteVisits, i.leave, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions, i.profile, i.settings]);
+  return present([i.dashboard, i.employees, i.assets, i.attendance, i.reports, i.siteVisits, i.closures, i.leave, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions, i.profile, i.settings]);
 }
 
 /** Desktop sidebar, grouped. Sections the person has no pages in are left out. */
@@ -61,7 +62,7 @@ export function navSectionsFor(user: Employee, permissions: Permissions | null) 
   return {
     sections: [
       { label: "Main", items: present([i.dashboard]) },
-      { label: "Work", items: present([i.attendance, i.reports, i.siteVisits, i.leave, i.leaderboard]) },
+      { label: "Work", items: present([i.attendance, i.reports, i.siteVisits, i.closures, i.leave, i.leaderboard]) },
       { label: "People", items: present([i.employees, i.assets, i.lists, i.permissions]) },
       { label: "Tools", items: present([i.builderData, i.analytics]) },
     ].filter((s) => s.items.length),
@@ -80,7 +81,7 @@ export function bottomNavFor(user: Employee, permissions: Permissions | null): {
   const bar = present([i.dashboard, live(i.reports), live(i.attendance), live(i.leave)]);
   if (bar.length < 3) bar.push(i.profile);
   const inBar = new Set(bar.map((b) => b.href));
-  const more = present([i.employees, i.assets, i.reports, i.leave, i.attendance, i.siteVisits, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions])
+  const more = present([i.employees, i.assets, i.reports, i.leave, i.attendance, i.siteVisits, i.closures, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions])
     .filter((m) => !inBar.has(m.href));
   return { bar, more };
 }
@@ -102,7 +103,7 @@ export function pageTitle(pathname: string): string {
   const feature = featureForPath(pathname) ?? (pathname.startsWith("/coming-soon/") ? (pathname.split("/")[2] as FeatureKey) : null);
   if (feature && FEATURES[feature]) return FEATURES[feature].label;
   const titles: [string, string][] = [
-    ["/admin/employees", "Employees"], ["/assets", "SIMs & Emails"], ["/builder-data", "Builder Data"], ["/site-visits", "Site Visits"], ["/lists", "Lists"], ["/admin/permissions", "Permissions"], ["/admin", "Dashboard"],
+    ["/admin/employees", "Employees"], ["/assets", "SIMs & Emails"], ["/builder-data", "Builder Data"], ["/site-visits", "Site Visits"], ["/closures", "Closures"], ["/lists", "Lists"], ["/admin/permissions", "Permissions"], ["/admin", "Dashboard"],
     ["/dashboard", "Dashboard"], ["/profile", "Profile"], ["/settings", "Settings"],
   ];
   return titles.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1] ?? "Yes2Broker";

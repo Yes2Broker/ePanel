@@ -194,7 +194,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   const [d, setD] = useState<Draft>({
     key: visit.id, id: visit.id, date: visit.date, doneById: visit.doneById, doneByName: visit.doneById ? "" : visit.doneBy, other: !visit.doneById,
     customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId, km: visit.km != null ? String(visit.km) : "",
-    remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists,
+    remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists, imported: visit.imported,
   });
   // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
   const draft = useDraft(`sv-edit:${visit.id}`, d, setD);

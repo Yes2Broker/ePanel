@@ -32,6 +32,8 @@ export const MODULE_KEYS = [
   "assist",
   "leaderboard",
   "lists",
+  "closuresView",
+  "closuresEdit",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -485,6 +487,7 @@ export interface SvVisit {
   customer: string; mobile: string; phoneVisible: boolean; locationId: string | null; locality: string; projectIds: string[]; projects: string[];
   sourceId: string | null; source: string; typeId: string | null; type: string; typeRole: string; notInLists: string[]; remarks: string; canEdit: boolean;
   /** Travel allowance (km groups): km, the saved rate and km x rate. */ km: number | null; ratePerKm: number | null; amount: number | null;
+  /** Old imported visit (may have no employee: "Others"; no km rule). */ imported?: boolean;
 }
 export interface SvRowInput {
   id?: string; date: string; doneById: string | null; doneByName: string; customer: string; mobile: string;
@@ -504,3 +507,16 @@ export interface ListPage { items: ListItem[]; unlinked: { name: string; used: n
 // Travel allowance (supabase/travel_allowance.sql)
 export interface TaRow { id: string; date: string; employeeId: string | null; employee: string; group: string; customer: string; projects: string[]; km: number; rate: number; amount: number }
 export interface TaMonth { admin: boolean; rows: TaRow[]; total: number; employees: { id: string; name: string }[] }
+
+// Closures (supabase/closures.sql)
+export const PROPERTY_KINDS = ["Flat", "Bungalow", "Row House", "Villa", "Penthouse", "Shop", "Office", "Showroom", "Plot", "Land", "Warehouse", "Other"] as const;
+export interface Closure {
+  id: string; firstName: string; lastName: string; isd: string; mobile: string; email: string;
+  projectId: string | null; projectText: string; project: string; propertyFor: "Buy" | "Rent"; property: string; propertyType: string;
+  locationId: string | null; location: string; closureDate: string; sourceId: string | null; source: string;
+  /** owner: the name to show ("Others" when the employee is inactive or missing); ownerId is always the real id. */
+  ownerId: string | null; owner: string;
+  createdDate: string; nextReminderDate: string | null; lastVisitDate: string | null; visitedProjectsText: string;
+  visitCount: number; siteVisitDone: boolean; callCount: number; remarks: string; imported: boolean;
+}
+export interface ClosureList { canEdit: boolean; rows: Closure[]; owners: { id: string; name: string }[] }

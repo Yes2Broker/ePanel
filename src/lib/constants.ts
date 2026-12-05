@@ -1,5 +1,5 @@
 import { ASSIST_ENABLED } from "@/lib/features";
-import { ModuleKey } from "@/types";
+import { ModuleKey, Role } from "@/types";
 
 export const DEPARTMENTS = ["Sales", "Tech", "HR", "Admin", "Management"] as const;
 export const ROLES = ["Employee", "HR", "Admin"] as const;
@@ -14,7 +14,8 @@ export function weekOffLabel(weekOff: number | null) {
 // adminOnly: can only be switched on for employees whose role is Admin
 // (the database enforces this too).
 // managerOnly: HR / Admin only.
-export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adminOnly?: boolean; managerOnly?: boolean }[] = [
+// forcedFor: always on for these roles (the database enforces it too).
+export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adminOnly?: boolean; managerOnly?: boolean; forcedFor?: Role[] }[] = [
   { key: "attendance", label: "Attendance" },
   { key: "normalReport", label: "Normal Daily Report" },
   { key: "soleSelling", label: "Sole Selling Daily Report" },
@@ -25,4 +26,6 @@ export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adm
   { key: "assist", label: "Y2B Assist", comingSoon: !ASSIST_ENABLED },
   { key: "leaderboard", label: "Leaderboard" },
   { key: "lists", label: "Lists", adminOnly: true },
+  { key: "closuresView", label: "Closures – view", forcedFor: ["HR", "Admin"] },
+  { key: "closuresEdit", label: "Closures – add/edit", forcedFor: ["Admin"] },
 ];
