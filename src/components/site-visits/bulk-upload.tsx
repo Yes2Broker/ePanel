@@ -1,5 +1,6 @@
 "use client";
 
+import { kmProblem } from "@/components/site-visits/fields";
 import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileUp, XCircle } from "lucide-react";
@@ -13,13 +14,14 @@ import { cn, todayISO } from "@/lib/utils";
 import type { ListKind, SvGroup, SvMeta, SvRowInput } from "@/types";
 import { refreshListOptions, useListOptions } from "@/lib/lists";
 
-const HEADERS = ["Date", "Visit Done By", "CustomerName", "Mobile No.", "Location", "Visited Project", "Source", "Visit type", "Remarks"];
+const HEADERS = ["Date", "Visit Done By", "CustomerName", "Mobile No.", "Location", "Visited Project", "Source", "Visit type", "Remarks", "Kilometres"];
 const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const COLS: Record<string, string[]> = {
   date: ["date", "visitdate"], by: ["visitdoneby", "doneby", "visitby", "employee", "executive"], customer: ["customername", "customer", "name", "clientname", "client"],
   mobile: ["mobileno", "mobile", "mobilenumber", "phone", "phoneno", "contact", "contactno"], locality: ["location", "locality", "area"],
   projects: ["visitedproject", "visitedprojects", "project", "projects"], source: ["source", "leadsource"], type: ["visittype", "type"],
   remarks: ["remarks", "remark", "notes", "comment", "comments"], group: ["group", "groupname", "team"],
+  km: ["kilometres", "kilometers", "kilometre", "kilometer", "km", "kms"],
 };
 
 type Status = "ok" | "fixed" | "error";
@@ -102,6 +104,14 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       else if (!byName) fail("Visit done by missing");
       else if (!member && group) fail(`"${byName}" is not a member of ${group.name}`);
       else if (member && member.name !== byName) fix(`"${byName}" matched to ${member.name}`);
+      // Kilometres: required (0.1 to 500) in groups with "Kilometre input"; ignored elsewhere.
+      const rawKm = String(get("km")).trim();
+      let km = "";
+      if (group?.kmEnabled) {
+        const prob = kmProblem(rawKm);
+        if (prob) fail(rawKm ? `Bad kilometres "${rawKm}"` : "Kilometres missing");
+        else km = rawKm;
+      }
       // Location
       const rawLoc = String(get("locality")).trim();
       const loc = rawLoc ? find("location", rawLoc) : undefined;
@@ -150,7 +160,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       return {
         n: i + 2, raw, notes, missing, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
         row: { date: date ?? "", doneById: member?.id ?? null, doneByName: "", customer, mobile: mobile ?? rawMob,
-          locationId, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim() },
+          locationId, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim(), km },
       };
     });
     // Repeats: already saved (same date, mobile, a project in common) or twice in this file. Blank type -> Revisit when seen before.
@@ -210,7 +220,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
   return (
     <DraftForm draft={draft} className="space-y-3">
       <Card className="space-y-3 p-4">
-        <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}.</p>
+        <p className="text-sm text-ink-muted">CSV or Excel with the columns Date, Visit Done By, CustomerName, Mobile No., Location, Visited Project, Source, and optional Visit type and Remarks{meta.manager ? " (and Group, to upload for several groups at once)" : ""}. Kilometres is needed for groups with kilometre input.</p>
         <div className="flex flex-wrap items-center gap-2">
           {meta.manager && <Select value={groupId} onChange={(v) => { if (v === groupId) return; setGroupId(v); setRows(null); }} ariaLabel="Upload for group" options={meta.groups.map((g) => ({ value: g.id, label: g.name }))} />}
           <SecondaryButton onClick={template}><Download className="h-4 w-4" />Download template</SecondaryButton>
@@ -235,6 +245,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
                 className={cn("rounded-xl border px-3 py-2 text-sm", r.status === "error" ? "border-status-danger/40 bg-status-dangerBg" : r.status === "fixed" ? "border-status-warning/40 bg-status-warningBg" : "border-status-success/30 bg-status-successBg", r.dup && skipDup && "opacity-60")}>
                 <p className="break-words font-medium text-ink">
                   Row {r.n}: {r.row.customer || "(no name)"} · {r.row.mobile || "(no mobile)"} · {r.row.date ? dayLabel(r.row.date) : "(no date)"}
+                  {r.row.km && <span className="font-normal text-ink-muted"> · {r.row.km} km</span>}
                   {r.row.typeId && <span className="font-normal text-ink-muted"> · {typeNames[r.row.typeId] ?? ""}</span>}
                   {r.group && meta.manager && <span className="font-normal text-ink-muted"> · {r.group.name}</span>}
                 </p>

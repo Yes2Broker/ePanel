@@ -58,15 +58,17 @@ export default function AdminEmployeesPage() {
   // HR can manage everyone except Admin accounts (the database enforces this too).
   const canManage = (e: Employee) => isAdmin || e.role !== "Admin";
 
-  const save = async ({ password, photo, ...data }: EmployeeFormValues) => {
+  const save = async ({ password, photo, kmRateInput, ...data }: EmployeeFormValues) => {
     setSaving(true);
     try {
       if (editing) {
         await api.updateEmployee(editing.id, data);
+        if (isAdmin && kmRateInput !== undefined && kmRateInput !== (editing.kmRate ?? 5)) await api.employeeKmRateSet(editing.id, kmRateInput);
         toast(`Saved changes for ${data.name}.`);
       } else {
         // A company SIM / email picked in the form is assigned in the same save.
         await api.createEmployee(data, password || "");
+        if (isAdmin && kmRateInput !== undefined && kmRateInput !== 5) await api.employeeKmRateSet(data.id, kmRateInput);
         toast(`${data.name} added. Share their password with them directly.`);
         if (photo) await uploadPhoto(data.id, "default", photo).catch((e) => toast(`Saved, but the photo didn't upload: ${errorMessage(e)}`, "error"));
       }

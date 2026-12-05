@@ -63,7 +63,7 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
   const saveAll = async () => {
     setTried(true);
     if (!group) return toast("Choose a group.", "error");
-    const bad = rows.map((r, i) => [i + 1, rowProblem(r, monthStart)] as const).find(([, p]) => p);
+    const bad = rows.map((r, i) => [i + 1, rowProblem(r, monthStart, group?.kmEnabled)] as const).find(([, p]) => p);
     if (bad) return toast(`Row ${bad[0]}: ${bad[1]}.`, "error");
     setSaving(true);
     try {
@@ -86,7 +86,7 @@ export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; 
       {!group ? <p className="text-sm text-ink-faint">Make a group first (Groups tab).</p> : (
         <>
           {rows.map((r, i) => {
-            const p = tried ? rowProblem(r, monthStart) : null;
+            const p = tried ? rowProblem(r, monthStart, group?.kmEnabled) : null;
             return (
               <Card key={r.key} className={p ? "p-4 ring-1 ring-status-danger" : "p-4"}>
                 <VisitFields d={r} index={i + 1} group={group} lists={lists} projects={projects} minDate={monthStart}

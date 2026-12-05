@@ -20,6 +20,8 @@ import type { SvLookup, SvMeta, SvVisit } from "@/types";
 
 const all = (label: string, xs: string[]) => [{ value: "", label }, ...xs.map((x) => ({ value: x, label: x }))];
 // By the visit type's fixed meaning (Lists), so renames keep their colour.
+/** Rs 62.50 -> "₹62.50" (whole rupees without decimals). */
+export const rupees = (n: number) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const TYPE_CHIP: Record<string, string> = {
   first: "bg-brand-soft text-brand", revisit: "bg-status-warningBg text-status-warning",
   booking: "bg-status-successBg text-status-success", closure: "bg-surface text-ink", rent: "bg-surface text-ink-muted",
@@ -56,7 +58,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(shown.map((v) => ({
       Date: v.date, Group: v.group, "Done by": v.doneBy, Customer: v.customer, Mobile: v.mobile, // already masked by the server when not visible
-      Location: v.locality, "Project(s)": v.projects.join(", "), Source: v.source, Type: v.type, Remarks: v.remarks,
+      Location: v.locality, "Project(s)": v.projects.join(", "), Source: v.source, Type: v.type, Km: v.km ?? "", "Amount (Rs)": v.amount ?? "", Remarks: v.remarks,
     }))), "Site Visits");
     XLSX.writeFile(wb, `Y2B_Site_Visits_${todayISO()}.xlsx`);
   };
@@ -95,7 +97,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
         <>
           <Card className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm" aria-label="Site visits">
-              <thead className={tableHeadCls}><tr>{["Date", "Done by", "Customer", "Mobile", "Location", "Project(s)", "Source", "Type", "Remarks", ""].map((h) => <th key={h} className="px-3 py-2.5">{h}</th>)}</tr></thead>
+              <thead className={tableHeadCls}><tr>{["Date", "Done by", "Customer", "Mobile", "Location", "Project(s)", "Source", "Type", "Km", "Amount", "Remarks", ""].map((h) => <th key={h} className="px-3 py-2.5">{h}</th>)}</tr></thead>
               <tbody>
                 {shown.map((v) => (
                   <tr key={v.id} className="border-b border-surface-border last:border-0 align-top">
@@ -107,6 +109,8 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                     <td className="px-3 py-2.5 text-ink-muted">{v.projects.map((p, i) => <span key={p}>{i > 0 && ", "}{p}{old(v, p) && <NotInLists />}</span>)}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{v.source}{old(v, v.source) && <NotInLists />}</td>
                     <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", chip(v))}>{v.type}</span>{old(v, v.type) && <NotInLists />}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-muted" data-km>{v.km ?? ""}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink" data-amount>{v.amount != null ? rupees(v.amount) : ""}</td>
                     <td className="max-w-[14rem] px-3 py-2.5 text-ink-muted">{v.remarks}</td>
                     <td className="whitespace-nowrap px-2 py-1.5"><Actions v={v} onEdit={setEditing} onDelete={setDeleting} /></td>
                   </tr>
@@ -131,6 +135,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                   {v.source && <span className="rounded-full bg-surface px-2 py-0.5 text-ink-muted">{v.source}</span>}
                 </div>
                 {(v.projects.length > 0 || v.locality) && <p className="mt-1.5 break-words text-sm text-ink-muted">{[v.projects.join(", "), v.locality].filter(Boolean).join(" · ")}</p>}
+                {v.km != null && <p className="mt-1 text-sm tabular-nums text-ink-muted">{v.km} km{v.amount != null ? ` · ${rupees(v.amount)}` : ""}</p>}
                 {v.remarks && <p className="mt-1 break-words text-xs text-ink-faint">{v.remarks}</p>}
               </Card></li>
             ))}
@@ -188,7 +193,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   const lists = useListOptions();
   const [d, setD] = useState<Draft>({
     key: visit.id, id: visit.id, date: visit.date, doneById: visit.doneById, doneByName: visit.doneById ? "" : visit.doneBy, other: !visit.doneById,
-    customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId,
+    customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId, km: visit.km != null ? String(visit.km) : "",
     remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists,
   });
   // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
@@ -199,7 +204,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!group) return;
-    const p = rowProblem(d);
+    const p = rowProblem(d, undefined, group.kmEnabled);
     if (p) return toast(`${p[0].toUpperCase()}${p.slice(1)}.`, "error");
     setSaving(true);
     try { await api.svSave(group.id, [toInput(d)], false); draft.clear(); toast("Visit updated."); onSaved(); } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }

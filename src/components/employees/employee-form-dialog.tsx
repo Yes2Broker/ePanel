@@ -20,6 +20,7 @@ export interface EmployeeFormValues {
   manager: string; status: EmploymentStatus; weekOff: number | null; password?: string;
   /** The idle company SIM / email picked in Mobile / Email: assigned in the same save (SIMs & Emails). */
   simId?: string; emailId?: string;
+  /** Admin only: rate per km for the travel allowance (saved separately, never in a draft). */ kmRateInput?: number;
   /** Add Employee: a cropped default photo to upload once the employee exists. */
   photo?: Blob | null;
 }
@@ -40,6 +41,9 @@ export function EmployeeFormDialog({
   const [form, setForm] = useState<FormState>(EMPTY);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const lists = useListOptions();
+  // Admin only (travel allowance). Like salary, never kept in a draft.
+  const [kmRate, setKmRate] = useState("5");
+  useEffect(() => { if (open) setKmRate(String(initial?.kmRate ?? 5)); }, [open, initial]);
   // A new person starts in Sales (by its fixed meaning, whatever it is called now).
   useEffect(() => {
     const sales = lists?.department.find((d) => d.role === "sales" && d.active);
@@ -86,7 +90,7 @@ export function EmployeeFormDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!initial && !idValid) return;
-          onSave({ ...form, id: form.id.trim().toUpperCase(), salary: form.salary.trim() === "" ? "" : Number(form.salary), simId: pickedSim?.id ?? "", emailId: pickedEmail?.id ?? "", photo });
+          onSave({ ...form, id: form.id.trim().toUpperCase(), salary: form.salary.trim() === "" ? "" : Number(form.salary), simId: pickedSim?.id ?? "", emailId: pickedEmail?.id ?? "", photo, kmRateInput: canAssignAdmin && kmRate.trim() !== "" ? Number(kmRate) : undefined });
         }}
         className="space-y-4"
       >
@@ -111,6 +115,9 @@ export function EmployeeFormDialog({
             <AssetHint kind="SIMs" list={idle?.sims} picked={!!pickedSim} />
           </Field>
           <Field label="Salary"><input type="number" inputMode="numeric" min={0} value={form.salary} onChange={(e) => set("salary", e.target.value)} className={inputCls} /></Field>
+          {canAssignAdmin && (
+            <Field label="Rate per km (₹)"><input type="number" inputMode="decimal" min={0} max={1000} step="0.5" value={kmRate} onChange={(e) => setKmRate(e.target.value)} aria-label="Rate per km" className={inputCls} /></Field>
+          )}
           <Field label="Date of Joining"><DatePicker variant="field" ariaLabel="Date of Joining" value={form.joiningDate} onChange={(v) => set("joiningDate", v)} /></Field>
           <Field label="Department">
             <Select variant="field" ariaLabel="Department" value={form.departmentId ?? ""} placeholder={form.department ? `${form.department} (not in Lists)` : "Choose"}

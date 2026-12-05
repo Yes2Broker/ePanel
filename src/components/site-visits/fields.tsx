@@ -103,12 +103,13 @@ export function cleanRowForGroup(d: Draft, meta: SvMeta, o: ListOptions | null, 
     locationId = o?.project.find((p) => p.id === projectIds[0])?.locationId ?? null;
     locAuto = !!locationId;
   }
-  return { ...d, doneById, doneByName: "", other: false, byAuto: false, projectIds, projAuto: [], locationId, locAuto };
+  // Kilometres belong to the group (km groups only): cleared on every switch.
+  return { ...d, doneById, doneByName: "", other: false, byAuto: false, projectIds, projAuto: [], locationId, locAuto, km: "" };
 }
 export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
 export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
-  locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "",
+  locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "", km: "",
 });
 
 /** The group's projects (every active one when the group has "all projects"; also when it has none yet).
@@ -173,7 +174,15 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
         <L t="Source"><Select variant="field" value={d.sourceId ?? ""} ariaLabel={label("Source")} placeholder="Choose" className="w-full"
           options={[{ value: "", label: "None" }, ...opts("source", d.sourceId)]} onChange={(v) => onChange({ sourceId: v || null })} /></L>
         <L t="Visit type"><Select variant="field" value={d.typeId ?? ""} ariaLabel={label("Visit type")} className="w-full" options={opts("visit_type", d.typeId)} onChange={(v) => onChange({ typeId: v, typeTouched: true })} /></L>
-        <div className="sm:col-span-2 lg:col-span-4"><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
+        {group.kmEnabled && (
+          <L t="Kilometres">
+            <input value={d.km ?? ""} inputMode="decimal" aria-label={label("Kilometres")} placeholder="e.g. 12.5" autoComplete="off"
+              onChange={(e) => onChange({ km: e.target.value.replace(/[^0-9.]/g, "") })} aria-invalid={!!d.km && kmProblem(d.km) !== null}
+              className={cn(inputCls, !!d.km && kmProblem(d.km) && "border-status-danger")} />
+            {!!d.km && kmProblem(d.km) && <p className="mt-1 text-xs text-status-danger">{kmProblem(d.km)}</p>}
+          </L>
+        )}
+        <div className={cn("sm:col-span-2", group.kmEnabled ? "lg:col-span-3" : "lg:col-span-4")}><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
       </div>
       <p className="text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</p>
       {!!d.legacy?.length && <p className="text-xs text-ink-muted">Old values kept: {d.legacy.join(", ")}<NotInLists /></p>}
@@ -189,16 +198,28 @@ function L({ t, children }: { t: string; children: React.ReactNode }) {
 
 export const toInput = (d: Draft): SvRowInput => ({
   id: d.id, date: d.date, doneById: d.doneById, doneByName: d.doneById ? "" : d.doneByName.trim(), customer: d.customer.trim(),
-  mobile: cleanMobile(d.mobile) ?? d.mobile, locationId: d.locationId, projectIds: d.projectIds, sourceId: d.sourceId, typeId: d.typeId, remarks: d.remarks.trim(),
+  mobile: cleanMobile(d.mobile) ?? d.mobile, locationId: d.locationId, projectIds: d.projectIds, sourceId: d.sourceId, typeId: d.typeId, remarks: d.remarks.trim(), km: (d.km ?? "").trim(),
 });
 
 /** What's missing on a row, or null. */
-export function rowProblem(d: Draft, minDate?: string) {
+/** Kilometres: a number from 0.1 to 500 (one decimal is kept). null = fine. */
+export function kmProblem(km: string | null | undefined): string | null {
+  const t = (km ?? "").trim();
+  if (!t) return "Enter the kilometres.";
+  const n = Number(t);
+  if (!/^\d+(\.\d+)?$/.test(t) || !Number.isFinite(n)) return "Kilometres must be a number.";
+  if (n < 0.1 || n > 500) return "Kilometres must be from 0.1 to 500.";
+  return null;
+}
+
+/** What's missing on a row, or null. kmRequired: the group has "Kilometre input". */
+export function rowProblem(d: Draft, minDate?: string, kmRequired?: boolean) {
   if (!d.date) return "pick the date";
   if (d.date > todayISO()) return "the date can't be in the future";
   if (minDate && !d.id && d.date < minDate) return "pick a date in this month";
   if (!d.doneById) return "choose who did the visit";
   if (!d.customer.trim()) return "enter the customer name";
   if (!cleanMobile(d.mobile)) return "enter a 10-digit mobile number";
+  if (kmRequired && kmProblem(d.km)) return kmProblem(d.km)!.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
   return null;
 }

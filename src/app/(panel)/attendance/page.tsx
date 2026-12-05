@@ -8,8 +8,9 @@ import { useSession } from "@/context/session-context";
 import { AttendanceList, SalarySheet } from "@/components/attendance/att-manage";
 import { AttendanceUpload } from "@/components/attendance/att-upload";
 import { MyPaidLeaves, PaidLeaves } from "@/components/attendance/paid-leaves";
+import { TravelAllowance } from "@/components/attendance/travel-allowance";
 
-type Tab = "list" | "upload" | "paid" | "salary" | "mine";
+type Tab = "list" | "upload" | "paid" | "salary" | "mine" | "travel";
 
 function AttendanceInner() {
   const { isManager, user } = useSession();
@@ -24,9 +25,10 @@ function AttendanceInner() {
     { value: "upload", label: "Upload" },
     { value: "paid", label: "Paid Leaves", short: "Paid" },
     ...(isAdmin ? [{ value: "salary" as Tab, label: "Salary sheet", short: "Salary" }] : [{ value: "mine" as Tab, label: "My attendance", short: "Mine" }]),
-  ] : [];
+    { value: "travel", label: "Travel allowance", short: "Travel" },
+  ] : [{ value: "mine", label: "My attendance", short: "Mine" }, { value: "travel", label: "Travel allowance", short: "Travel" }];
   const requested = q.get("tab") as Tab | null;
-  const tab: Tab = !isManager ? "mine" : requested && tabs.some((t) => t.value === requested) ? requested : "list";
+  const tab: Tab = requested && tabs.some((t) => t.value === requested) ? requested : isManager ? "list" : "mine";
 
   const subtitle = {
     list: "One row per person per day. Tap a row to change it.",
@@ -34,6 +36,7 @@ function AttendanceInner() {
     paid: "Days off that count as paid leave: festivals, birthdays and so on.",
     salary: "Salary sheet",
     mine: "Late after 10:30 (first 2 a month free, then ½ day each). Under 8 hours = ½ day.",
+    travel: isAdmin ? "Site visit kilometres × each visit's rate. Everyone, or one person." : "Your site visit kilometres × your rate, per visit.",
   }[tab];
 
   return (
@@ -45,6 +48,7 @@ function AttendanceInner() {
       {tab === "upload" && <AttendanceUpload />}
       {tab === "paid" && <PaidLeaves />}
       {tab === "salary" && isAdmin && <SalarySheet />}
+      {tab === "travel" && <TravelAllowance />}
     </div>
   );
 }

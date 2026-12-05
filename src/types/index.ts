@@ -18,6 +18,7 @@ export interface Employee {
   weekOff: number | null; // ISO weekday 1 = Monday ... 7 = Sunday; null = no weekly off
   /** Lists ids (null = old text not in Lists yet) and the department's fixed meaning (sales / tech / hr / admin / management). */
   departmentId?: string | null; designationId?: string | null; departmentRole?: string;
+  /** Rate per km for the travel allowance (Admin only sees it). */ kmRate?: number;
 }
 
 export const MODULE_KEYS = [
@@ -473,7 +474,7 @@ export interface HotChange { field: string; old: string | null; new: string | nu
 // Site Visits register (separate from Daily Reports)
 export const SV_SOURCES = ["Walk In", "Facebook/Digital Marketing", "Housing", "99 Acres", "Magicbricks", "Paid Data", "Channel Partner", "Reference", "Call Received", "Other Paid"] as const;
 export const SV_TYPES = ["First visit", "Revisit", "Closure meeting", "Booking", "Rent"] as const;
-export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; allProjects?: boolean; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
+export interface SvGroup { id: string; name: string; leaderId: string; leaderName: string; allProjects?: boolean; /** Kilometre input (travel allowance). */ kmEnabled?: boolean; members: { id: string; name: string }[]; projects: { id: string | null; name: string }[] }
 export interface SvMeta {
   manager: boolean; myGroupId: string | null; leaderOf: string | null; groups: SvGroup[];
   /** Every group I am in / lead (many-to-many, sv_groups_multi.sql). */ myGroupIds?: string[]; leaderOfIds?: string[];
@@ -483,13 +484,15 @@ export interface SvVisit {
   id: string; groupId: string | null; group: string; date: string; doneById: string | null; doneBy: string;
   customer: string; mobile: string; phoneVisible: boolean; locationId: string | null; locality: string; projectIds: string[]; projects: string[];
   sourceId: string | null; source: string; typeId: string | null; type: string; typeRole: string; notInLists: string[]; remarks: string; canEdit: boolean;
+  /** Travel allowance (km groups): km, the saved rate and km x rate. */ km: number | null; ratePerKm: number | null; amount: number | null;
 }
 export interface SvRowInput {
   id?: string; date: string; doneById: string | null; doneByName: string; customer: string; mobile: string;
   locationId: string | null; projectIds: string[]; sourceId: string | null; typeId: string | null; remarks: string;
+  /** Kilometres as typed (km groups only). */ km?: string;
 }
 export type SvLookup = Record<string, { last: { id: string; date: string; doneBy: string; group: string }; visits: { id: string; date: string; projectIds: string[] }[] }>;
-export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; allProjects: boolean; projects: { id: string | null; name: string }[] }
+export interface SvGroupInput { id?: string; name: string; leaderId: string; memberIds: string[]; allProjects: boolean; kmEnabled: boolean; projects: { id: string | null; name: string }[] }
 
 // Lists (supabase/lists.sql): the one source of names.
 export const LIST_KINDS = ["project", "location", "source", "visit_type", "department", "designation"] as const;
@@ -497,3 +500,7 @@ export type ListKind = (typeof LIST_KINDS)[number];
 export interface ListItem { id: string; name: string; active: boolean; role: string | null; used?: number; /** Projects: usual Location (Lists id). */ locationId?: string | null }
 export type ListOptions = Record<ListKind, ListItem[]>;
 export interface ListPage { items: ListItem[]; unlinked: { name: string; used: number }[] }
+
+// Travel allowance (supabase/travel_allowance.sql)
+export interface TaRow { id: string; date: string; employeeId: string | null; employee: string; group: string; customer: string; projects: string[]; km: number; rate: number; amount: number }
+export interface TaMonth { admin: boolean; rows: TaRow[]; total: number; employees: { id: string; name: string }[] }

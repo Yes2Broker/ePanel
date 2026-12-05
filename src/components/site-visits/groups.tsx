@@ -4,7 +4,7 @@ import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { useState } from "react";
 import { Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
+import { PrimaryButton, SecondaryButton, Toggle } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/pickers";
 import { Field, Modal, inputCls } from "@/components/ui/modal";
@@ -42,6 +42,7 @@ export function Groups({ meta, onChanged }: { meta: SvMeta; onChanged: () => voi
               </div>
               <p className="mt-2 break-words text-sm text-ink-muted"><span className="text-ink-faint">Members: </span>{g.members.map((m) => m.name).join(", ")}</p>
               {(g.allProjects || g.projects.length > 0) && <p className="mt-1 break-words text-sm text-ink-muted"><span className="text-ink-faint">Projects: </span>{g.allProjects ? "All projects" : g.projects.map((p) => p.name).join(", ")}</p>}
+              {g.kmEnabled && <p className="mt-1 text-xs font-medium text-brand">Kilometre input on</p>}
             </Card>
           ))}
         </div>
@@ -62,6 +63,7 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
   const [members, setMembers] = useState<string[]>(group?.members.map((m) => m.id) ?? []);
   const lists = useListOptions();
   const [allProjects, setAllProjects] = useState(!!group?.allProjects);
+  const [kmEnabled, setKmEnabled] = useState(!!group?.kmEnabled);
   const [projects, setProjects] = useState<string[]>(group?.projects.map((p) => p.id).filter((x): x is string => !!x) ?? []);
   const [q, setQ] = useState("");
   const [pq, setPq] = useState("");
@@ -75,7 +77,7 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
   };
   const [saving, setSaving] = useState(false);
   // Drafts: kept until saved, Clear, or Ctrl+Shift+R.
-  const draft = useDraftFields(`sv-group:${group?.id ?? "new"}`, { name: [name, setName], leaderId: [leaderId, setLeaderId], members: [members, setMembers], allProjects: [allProjects, setAllProjects], projects: [projects, setProjects] });
+  const draft = useDraftFields(`sv-group:${group?.id ?? "new"}`, { name: [name, setName], leaderId: [leaderId, setLeaderId], members: [members, setMembers], allProjects: [allProjects, setAllProjects], kmEnabled: [kmEnabled, setKmEnabled], projects: [projects, setProjects] });
   const groupName = (id: string | null) => meta.groups.find((g) => g.id === id)?.name;
   // Many groups per person: just a note.
   const elsewhere = (e: { groupIds?: string[] }) => (e.groupIds ?? []).filter((g) => g !== group?.id).map(groupName).filter(Boolean).join(", ") || undefined;
@@ -84,7 +86,7 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
     setSaving(true);
     try {
       await api.svGroupSave({
-        id: group?.id, name: name.trim(), leaderId, memberIds: Array.from(new Set([leaderId, ...members].filter(Boolean))), allProjects,
+        id: group?.id, name: name.trim(), leaderId, memberIds: Array.from(new Set([leaderId, ...members].filter(Boolean))), allProjects, kmEnabled,
         projects: allProjects ? [] : projects.map((id) => ({ id, name: lists?.project.find((p) => p.id === id)?.name ?? "" })),
       });
       draft.clear(); toast(group ? "Group saved." : "Group added."); onSaved();
@@ -115,6 +117,11 @@ function GroupEditor({ meta, group, onClose, onSaved }: { meta: SvMeta; group: S
                 onChange={(v) => setMembers((m) => (v ? [...m, e.id] : m.filter((x) => x !== e.id)))} />;
             })}
           </div>
+        </div>
+        {/* Travel allowance: visits in this group need Kilometres. */}
+        <div className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-surface-border px-3 py-2">
+          <span className="text-sm text-ink">Kilometre input<span className="block text-xs text-ink-faint">Each visit needs the kilometres travelled (travel allowance).</span></span>
+          <Toggle checked={kmEnabled} onChange={setKmEnabled} label="Kilometre input" />
         </div>
         <div>
           <span className="mb-1.5 block text-xs font-medium text-ink-muted">Projects ({allProjects ? "all" : projects.length})</span>
