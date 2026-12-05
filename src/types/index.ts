@@ -511,12 +511,11 @@ export interface TaMonth { admin: boolean; rows: TaRow[]; total: number; employe
 // Closures (supabase/closures.sql)
 export const PROPERTY_KINDS = ["Flat", "Bungalow", "Row House", "Villa", "Penthouse", "Shop", "Office", "Showroom", "Plot", "Land", "Warehouse", "Other"] as const;
 export interface Closure {
-  id: string; firstName: string; lastName: string; isd: string; mobile: string; email: string;
+  id: string; fullName: string; mobile: string;
   projectId: string | null; projectText: string; project: string; propertyFor: "Buy" | "Rent"; property: string; propertyType: string;
   locationId: string | null; location: string; closureDate: string; sourceId: string | null; source: string;
   /** owner: the name to show ("Others" when the employee is inactive or missing); ownerId is always the real id. */
   ownerId: string | null; owner: string;
-  createdDate: string; nextReminderDate: string | null; lastVisitDate: string | null; visitedProjectsText: string;
-  visitCount: number; siteVisitDone: boolean; callCount: number; remarks: string; imported: boolean;
+  /** Lead creation date. */ createdDate: string; visitedProjectsText: string; remarks: string; imported: boolean;
 }
 export interface ClosureList { canEdit: boolean; rows: Closure[]; owners: { id: string; name: string }[] }

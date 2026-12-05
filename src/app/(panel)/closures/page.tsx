@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { Download, Handshake, Pencil, Plus, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
-import { CheckRow } from "@/components/ui/checkbox";
 import { DatePicker, MonthField, Select } from "@/components/ui/pickers";
 import { Field, Modal, inputCls } from "@/components/ui/modal";
 import { EmptyState, ErrorBanner, PageHeader, Skeleton, tableHeadCls } from "@/components/ui/page";
@@ -24,7 +23,7 @@ const monthRange = (m: string) => {
   return { from: `${m}-01`, to: new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) };
 };
 const all = (label: string, xs: string[]) => [{ value: "", label }, ...Array.from(new Set(xs.filter(Boolean))).sort().map((x) => ({ value: x, label: x }))];
-const fullName = (c: Closure) => [c.firstName, c.lastName].filter(Boolean).join(" ");
+const fullName = (c: Closure) => c.fullName;
 
 /** Closures: closed deals. "Closures - view" to see, "Closures - add/edit" to change (checked in SQL: closures.sql). */
 export default function ClosuresPage() {
@@ -46,10 +45,9 @@ export default function ClosuresPage() {
     const XLSX = await import("xlsx");
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(shown.map((c) => ({
-      "Closure date": c.closureDate, "First name": c.firstName, "Last name": c.lastName, ISD: c.isd, Mobile: c.mobile, Email: c.email,
+      "Closure date": c.closureDate, "Full name": c.fullName, Mobile: c.mobile,
       Project: c.project, "Property for": c.propertyFor, Property: c.property, "Property type": c.propertyType, Location: c.location,
-      Source: c.source, Owner: c.owner, "Created date": c.createdDate, "Next reminder": c.nextReminderDate ?? "", "Last visit": c.lastVisitDate ?? "",
-      "Visited projects": c.visitedProjectsText, Visits: c.visitCount, "Site visit done": c.siteVisitDone ? "Yes" : "No", Calls: c.callCount, Remarks: c.remarks,
+      Source: c.source, Owner: c.owner, "Lead creation date": c.createdDate, "Visited projects": c.visitedProjectsText, Remarks: c.remarks,
     }))), "Closures");
     XLSX.writeFile(wb, `Y2B_Closures_${month}.xlsx`);
   };
@@ -78,21 +76,19 @@ export default function ClosuresPage() {
         <>
           <Card className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm" aria-label="Closures">
-              <thead className={tableHeadCls}><tr>{["Date", "Customer", "Mobile", "Project", "Property", "Location", "Source", "Owner", "Visits", "Calls", "Next reminder", ""].map((h) => <th key={h} className="px-3 py-2.5">{h}</th>)}</tr></thead>
+              <thead className={tableHeadCls}><tr>{["Date", "Customer", "Mobile", "Project", "Property", "Location", "Source", "Owner", "Lead created", ""].map((h) => <th key={h} className="px-3 py-2.5">{h}</th>)}</tr></thead>
               <tbody>
                 {shown.map((c) => (
                   <tr key={c.id} className="border-b border-surface-border align-top last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{dayLabel(c.closureDate)}</td>
                     <td className="px-3 py-2.5 font-medium text-ink">{fullName(c)}{c.remarks && <span className="block text-xs font-normal text-ink-faint">{c.remarks}</span>}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{c.isd !== "91" ? `+${c.isd} ` : ""}{showMobile(c.mobile)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{showMobile(c.mobile)}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{c.project}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{[c.propertyFor, c.property, c.propertyType].filter(Boolean).join(" · ")}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{c.location}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{c.source}</td>
                     <td className="px-3 py-2.5" data-owner>{c.owner}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{c.visitCount}{c.siteVisitDone ? " · done" : ""}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{c.callCount}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{c.nextReminderDate ? dayLabel(c.nextReminderDate) : ""}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted" data-created>{c.createdDate ? dayLabel(c.createdDate) : ""}</td>
                     <td className="px-2 py-1.5">{list.data!.canEdit && <button type="button" onClick={() => setEditing(c)} aria-label={`Edit closure of ${fullName(c)}`} className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface hover:text-ink"><Pencil className="h-4 w-4" /></button>}</td>
                   </tr>
                 ))}
@@ -105,7 +101,7 @@ export default function ClosuresPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="break-words font-semibold text-ink">{fullName(c)}</p>
-                    <p className="text-xs text-ink-faint">{dayLabel(c.closureDate)} · {c.owner}</p>
+                    <p className="text-xs text-ink-faint">{dayLabel(c.closureDate)} · {c.owner}{c.createdDate ? ` · lead ${dayLabel(c.createdDate)}` : ""}</p>
                   </div>
                   {list.data!.canEdit && <button type="button" onClick={() => setEditing(c)} aria-label={`Edit closure of ${fullName(c)}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-faint hover:bg-surface hover:text-ink"><Pencil className="h-4 w-4" /></button>}
                 </div>
@@ -123,20 +119,17 @@ export default function ClosuresPage() {
 }
 
 type Form = {
-  firstName: string; lastName: string; isd: string; mobile: string; email: string; projectId: string; propertyFor: string; property: string; propertyType: string;
-  locationId: string; closureDate: string; sourceId: string; ownerId: string; nextReminderDate: string; lastVisitDate: string; visitedProjectsText: string;
-  visitCount: string; siteVisitDone: boolean; callCount: string; remarks: string;
+  fullName: string; mobile: string; projectId: string; propertyFor: string; property: string; propertyType: string;
+  locationId: string; closureDate: string; sourceId: string; ownerId: string; createdDate: string; visitedProjectsText: string; remarks: string;
 };
 const blank = (): Form => ({
-  firstName: "", lastName: "", isd: "91", mobile: "", email: "", projectId: "", propertyFor: "Buy", property: "", propertyType: "",
-  locationId: "", closureDate: todayISO(), sourceId: "", ownerId: "", nextReminderDate: "", lastVisitDate: "", visitedProjectsText: "",
-  visitCount: "0", siteVisitDone: false, callCount: "0", remarks: "",
+  fullName: "", mobile: "", projectId: "", propertyFor: "Buy", property: "", propertyType: "",
+  locationId: "", closureDate: todayISO(), sourceId: "", ownerId: "", createdDate: todayISO(), visitedProjectsText: "", remarks: "",
 });
 const fromClosure = (c: Closure): Form => ({
-  firstName: c.firstName, lastName: c.lastName, isd: c.isd, mobile: c.mobile, email: c.email, projectId: c.projectId ?? "", propertyFor: c.propertyFor,
+  fullName: c.fullName, mobile: c.mobile, projectId: c.projectId ?? "", propertyFor: c.propertyFor,
   property: c.property, propertyType: c.propertyType, locationId: c.locationId ?? "", closureDate: c.closureDate, sourceId: c.sourceId ?? "", ownerId: c.ownerId ?? "",
-  nextReminderDate: c.nextReminderDate ?? "", lastVisitDate: c.lastVisitDate ?? "", visitedProjectsText: c.visitedProjectsText,
-  visitCount: String(c.visitCount), siteVisitDone: c.siteVisitDone, callCount: String(c.callCount), remarks: c.remarks,
+  createdDate: c.createdDate ?? "", visitedProjectsText: c.visitedProjectsText, remarks: c.remarks,
 });
 
 function ClosureForm({ closure, data, onClose, onSaved }: { closure: Closure | null; data: ClosureList; onClose: () => void; onSaved: () => void }) {
@@ -151,13 +144,13 @@ function ClosureForm({ closure, data, onClose, onSaved }: { closure: Closure | n
   const owners = [...data.owners, ...(closure?.ownerId && !data.owners.some((o) => o.id === closure.ownerId) ? [{ id: closure.ownerId, name: closure.owner }] : [])];
   const mobileBad = form.mobile.trim() !== "" && !cleanMobile(form.mobile);
   const save = async () => {
-    if (!form.firstName.trim()) return toast("Enter the first name.", "error");
+    if (!form.fullName.trim()) return toast("Enter the full name.", "error");
     if (!cleanMobile(form.mobile)) return toast("Enter a 10-digit mobile number.", "error");
     if (!form.closureDate) return toast("Pick the closure date.", "error");
     setSaving(true);
     try {
       await api.closureSave({ ...form, id: closure?.id, mobile: cleanMobile(form.mobile), projectId: form.projectId || null, locationId: form.locationId || null,
-        sourceId: form.sourceId || null, ownerId: form.ownerId || null, visitCount: Number(form.visitCount) || 0, callCount: Number(form.callCount) || 0 });
+        sourceId: form.sourceId || null, ownerId: form.ownerId || null });
       draft.clear(); toast(closure ? "Closure saved." : "Closure added."); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
@@ -166,16 +159,11 @@ function ClosureForm({ closure, data, onClose, onSaved }: { closure: Closure | n
     <Modal open onClose={onClose} title={closure ? `Edit closure · ${fullName(closure)}` : "Add closure"} size="lg"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
       <DraftForm draft={draft} className="grid gap-3 sm:grid-cols-2">
-        <Field label="First name"><input value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} className={inputCls} aria-label="First name" /></Field>
-        <Field label="Last name"><input value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} className={inputCls} aria-label="Last name" /></Field>
-        <div className="grid grid-cols-[5rem_1fr] gap-2">
-          <Field label="ISD"><input value={form.isd} inputMode="numeric" maxLength={4} onChange={(e) => set({ isd: e.target.value.replace(/\D/g, "") })} className={inputCls} aria-label="ISD" /></Field>
-          <Field label="Mobile">
-            <input value={form.mobile} inputMode="numeric" onChange={(e) => set({ mobile: e.target.value })} onBlur={() => { const c = cleanMobile(form.mobile); if (c) set({ mobile: c }); }}
-              className={inputCls} aria-label="Mobile" aria-invalid={mobileBad} placeholder="10 digits" />
-          </Field>
-        </div>
-        <Field label="Email (optional)"><input value={form.email} type="email" onChange={(e) => set({ email: e.target.value })} className={inputCls} aria-label="Email" /></Field>
+        <Field label="Full name"><input value={form.fullName} onChange={(e) => set({ fullName: e.target.value })} className={inputCls} aria-label="Full name" /></Field>
+        <Field label="Mobile">
+          <input value={form.mobile} inputMode="numeric" onChange={(e) => set({ mobile: e.target.value })} onBlur={() => { const c = cleanMobile(form.mobile); if (c) set({ mobile: c }); }}
+            className={inputCls} aria-label="Mobile" aria-invalid={mobileBad} placeholder="10 digits" />
+        </Field>
         <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Project</span>
           <Select variant="field" className="w-full" value={form.projectId} onChange={(v) => {
             const loc = lists?.project.find((p) => p.id === v)?.locationId;
@@ -198,15 +186,8 @@ function ClosureForm({ closure, data, onClose, onSaved }: { closure: Closure | n
         <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Owner</span>
           <Select variant="field" className="w-full" value={form.ownerId} onChange={(v) => set({ ownerId: v })} ariaLabel="Owner"
             options={[{ value: "", label: "None" }, ...owners.map((o) => ({ value: o.id, label: o.name }))]} /></div>
-        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Next reminder</span>
-          <DatePicker variant="field" className="w-full" value={form.nextReminderDate} onChange={(v) => set({ nextReminderDate: v })} ariaLabel="Next reminder" placeholder="None" /></div>
-        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Last visit</span>
-          <DatePicker variant="field" className="w-full" value={form.lastVisitDate} max={todayISO()} onChange={(v) => set({ lastVisitDate: v })} ariaLabel="Last visit" placeholder="None" /></div>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Visits"><input value={form.visitCount} inputMode="numeric" onChange={(e) => set({ visitCount: e.target.value.replace(/\D/g, "") })} className={inputCls} aria-label="Visits" /></Field>
-          <Field label="Calls"><input value={form.callCount} inputMode="numeric" onChange={(e) => set({ callCount: e.target.value.replace(/\D/g, "") })} className={inputCls} aria-label="Calls" /></Field>
-        </div>
-        <div className="flex items-end"><CheckRow checked={form.siteVisitDone} onChange={(v) => set({ siteVisitDone: v })} label="Site visit done" /></div>
+        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Lead creation date</span>
+          <DatePicker variant="field" className="w-full" value={form.createdDate} max={todayISO()} onChange={(v) => set({ createdDate: v })} ariaLabel="Lead creation date" /></div>
         <div className="sm:col-span-2"><Field label="Visited projects"><input value={form.visitedProjectsText} onChange={(e) => set({ visitedProjectsText: e.target.value })} className={inputCls} aria-label="Visited projects" /></Field></div>
         <div className="sm:col-span-2"><Field label="Remarks"><textarea rows={2} value={form.remarks} onChange={(e) => set({ remarks: e.target.value })} className={inputCls} aria-label="Remarks" /></Field></div>
       </DraftForm>
