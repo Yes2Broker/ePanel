@@ -123,6 +123,8 @@ export const api = {
   listProjectSetLocation: (id: string, location: string | null) => rpc<void>("list_project_set_location", { p_id: id, p_location: location }),
   listMerge: (kind: ListKind, from: string, into: string) => rpc<number>("list_merge", { p_kind: kind, p_from: from, p_into: into }),
   svMeta: () => rpc<SvMeta>("sv_meta"),
+  /** Admin only: [date, done by, customer, mobile, location, projects, source] per visit, oldest first. */
+  svExportAnalytics: (groupId: string | null) => rpc<string[][]>("sv_export_analytics", { p_group: groupId }),
   closuresList: (from: string | null, to: string | null) => rpc<ClosureList>("closures_list", { p_from: from, p_to: to }),
   closureSave: (c: Record<string, unknown>) => rpc<string>("closure_save", { p: c }),
   travelAllowance: (month: string, employee: string | null) => rpc<TaMonth>("travel_allowance", { p_month: `${month}-01`, p_employee: employee }),
