@@ -1,6 +1,7 @@
 "use client";
 // Filters / search on this page are not drafts; the add / edit form below keeps one.
 
+import { AnalyticsExportButton } from "@/components/ui/analytics-export";
 import { useMemo, useState } from "react";
 import { Download, Handshake, Pencil, Plus, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -24,10 +25,14 @@ const monthRange = (m: string) => {
 };
 const all = (label: string, xs: string[]) => [{ value: "", label }, ...Array.from(new Set(xs.filter(Boolean))).sort().map((x) => ({ value: x, label: x }))];
 const fullName = (c: Closure) => c.fullName;
+/** "Export for Analytics" columns (rows come from closures_export_analytics, Admin only). */
+const CONVERSIONS_HEAD = ["FirstName", "LastName", "Country ISD Code", "Mobile No.", "Email Id", "Project Name", "Property For", "Property", "Property Type",
+  "Property Location", "Status Name", "Converted Date", "Source Name", "Owner Name", "Created Date", "Next Reminder Date", "Latest Site Visit Done Date",
+  "Total Visited Projects Name", "Site Visit Done Count", "IsSiteVisitDone", "Make Call Count"];
 
 /** Closures: closed deals. "Closures - view" to see, "Closures - add/edit" to change (checked in SQL: closures.sql). */
 export default function ClosuresPage() {
-  const { permissions } = useSession();
+  const { permissions, user } = useSession();
   const allowed = !!permissions?.closuresView;
   const [month, setMonth] = useState(todayISO().slice(0, 7));
   const range = monthRange(month);
@@ -67,6 +72,7 @@ export default function ClosuresPage() {
         <Select value={f.project} onChange={(v) => setF({ ...f, project: v })} ariaLabel="Filter by project" options={all("All projects", rows.map((c) => c.project))} />
         <Select value={f.source} onChange={(v) => setF({ ...f, source: v })} ariaLabel="Filter by source" options={all("All sources", rows.map((c) => c.source))} />
         <SecondaryButton onClick={exportXlsx} disabled={!shown.length} className="ml-auto"><Download className="h-4 w-4" />Excel</SecondaryButton>
+        {user?.role === "Admin" && <AnalyticsExportButton filterLabel="Owner" allLabel="All owners" filePrefix="conversions" head={CONVERSIONS_HEAD} load={api.closuresExportAnalytics} />}
       </div>
       <p className="text-sm text-ink-muted" aria-label={`Closures: ${shown.length}`}>{shown.length} closure{shown.length === 1 ? "" : "s"}</p>
 
