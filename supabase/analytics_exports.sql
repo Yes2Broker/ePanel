@@ -61,7 +61,8 @@ begin
 end $$;
 
 -- Hot & warm clients -> "hot leads". Columns: Name,Mobile No.,Activity Title,Activity Details,Locations,User,Created Date
--- Activity Details: "Buy: <project>, (<Hot|Warm>), Description: <remarks>" (+ " – Booked" / " – Not interested").
+-- Activity Details: "Buy: <project>, (<Hot|Warm>), Description: <remarks>" (+ " – Booked" / " – Not interested";
+-- with no remarks just "Description: Booked" / "Description: Not interested").
 -- The table has no buy / rent or location of its own: every client is "Buy" (projects and resale), and
 -- Locations is the project's Lists location when it has one.
 create or replace function public.hot_leads_export_analytics(p_token text, p_user text) returns jsonb
@@ -77,8 +78,10 @@ begin
         h.customer_phone,
         'Changed Property Status',
         'Buy: ' || coalesce(nullif(private.hc_project_name(h.list_project_id, h.project_name), ''), '-')
-          || ', (' || coalesce(h.temperature, 'Hot') || '), Description: ' || coalesce(h.remarks, '')
-          || case h.status when 'Closed-Won' then ' – Booked' when 'Lost' then ' – Not interested' else '' end,
+          || ', (' || coalesce(h.temperature, 'Hot') || '), Description:'
+          -- notes and the label, joined by " – "; either may be missing (no stray spaces or dashes)
+          || coalesce(' ' || nullif(concat_ws(' – ', nullif(btrim(h.remarks), ''),
+                case h.status when 'Closed-Won' then 'Booked' when 'Lost' then 'Not interested' end), ''), ''),
         coalesce((select l.name from lists_projects p join list_items l on l.id = p.location_id where p.id = h.list_project_id), ''),
         private.person_label(coalesce(h.created_by, h.employee_id), null),
         to_char(h.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY HH12:MI:SS AM')
