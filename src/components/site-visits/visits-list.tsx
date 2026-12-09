@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { EmptyState, ErrorBanner, Skeleton, tableHeadCls } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
-import { cleanMobile, dayLabel, showMobile } from "@/lib/site-visits";
+import { cleanMobile, dayLabel, showMobile, svMinDate } from "@/lib/site-visits";
 import { cn, todayISO } from "@/lib/utils";
 import { projectChoices, rowNotes, rowProblem, toInput, VisitFields, type Draft } from "@/components/site-visits/fields";
 import { NotInLists } from "@/components/ui/not-in-lists";
@@ -188,6 +188,8 @@ function HistoryModal({ visit, onClose }: { visit: SvVisit | null; onClose: () =
 }
 
 function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvVisit; onClose: () => void; onSaved: () => void }) {
+  // Leaders: the date stays within 3 months back (Admin: no limit).
+  const minDate = meta.manager ? undefined : svMinDate(todayISO());
   const toast = useToast();
   const group = meta.groups.find((g) => g.id === visit.groupId);
   const lists = useListOptions();
@@ -204,7 +206,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!group) return;
-    const p = rowProblem(d, undefined, group.kmEnabled);
+    const p = rowProblem(d, minDate, group.kmEnabled);
     if (p) return toast(`${p[0].toUpperCase()}${p.slice(1)}.`, "error");
     setSaving(true);
     try { await api.svSave(group.id, [toInput(d)], false); draft.clear(); toast("Visit updated."); onSaved(); } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
@@ -215,7 +217,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
     <Modal open onClose={onClose} title="Edit visit" subtitle={group.name} size="lg"
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
       <DraftForm draft={draft}>
-        <VisitFields d={d} group={group} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
+        <VisitFields d={d} group={group} minDate={minDate} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
       </DraftForm>
     </Modal>
   );

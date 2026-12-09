@@ -218,7 +218,7 @@ export function kmProblem(km: string | null | undefined): string | null {
 export function rowProblem(d: Draft, minDate?: string, kmRequired?: boolean) {
   if (!d.date) return "pick the date";
   if (d.date > todayISO()) return "the date can't be in the future";
-  if (minDate && !d.id && d.date < minDate) return "pick a date in this month";
+  if (minDate && d.date < minDate) return `the date can't be before ${dayLabel(minDate)} (3 months back)`;
   if (!d.doneById && !d.imported) return "choose who did the visit";
   if (!d.customer.trim()) return "enter the customer name";
   if (!cleanMobile(d.mobile)) return "enter a 10-digit mobile number";

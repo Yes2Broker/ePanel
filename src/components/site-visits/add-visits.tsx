@@ -8,7 +8,7 @@ import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/pickers";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
-import { cleanMobile } from "@/lib/site-visits";
+import { cleanMobile, svMinDate } from "@/lib/site-visits";
 import { todayISO } from "@/lib/utils";
 import { blankDraft, cleanRowForGroup, projectChoices, rowNotes, rowProblem, toInput, typeIdOf, VisitFields, type Draft } from "@/components/site-visits/fields";
 import { useListOptions } from "@/lib/lists";
@@ -18,7 +18,8 @@ import type { SvLookup, SvMeta } from "@/types";
 export function AddVisits({ meta, groupId: forGroup, onSaved }: { meta: SvMeta; groupId?: string | null; onSaved: () => void }) {
   const toast = useToast();
   const today = todayISO();
-  const monthStart = `${today.slice(0, 7)}-01`;
+  // Back-dated visits: up to 3 months (Admin: no limit).
+  const monthStart = meta.manager ? undefined : svMinDate(today);
   const [groupId, setGroupId] = useState<string>(forGroup ?? meta.leaderOf ?? (meta.manager ? meta.groups[0]?.id ?? "" : ""));
   const group = meta.groups.find((g) => g.id === groupId);
   const lists = useListOptions();

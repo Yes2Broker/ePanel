@@ -80,7 +80,9 @@ export function matchMember(g: SvGroup, name: unknown) {
 /** "9876543210" → "98765 43210" for showing (masked numbers stay as they are). */
 export const showMobile = (m: string) => (/^\d{10}$/.test(m) ? `${m.slice(0, 5)} ${m.slice(5)}` : m);
 
-export const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-09-09" -> "9 Sep 2026" (same everywhere; the browser's own format may say "Sept"). */
+export const dayLabel = (d: string) => { const [y, m, day] = d.slice(0, 10).split("-").map(Number); return `${day} ${MON[m - 1]} ${y}`; };
 
 /** Same date + same mobile + a project in common (or both without projects). */
 export function sameVisit(a: { date: string; projects: string[] }, b: { date: string; projects: string[] }) {
@@ -88,4 +90,13 @@ export function sameVisit(a: { date: string; projects: string[] }, b: { date: st
   if (!a.projects.length && !b.projects.length) return true;
   const set = new Set(a.projects.map((p) => p.toLowerCase()));
   return b.projects.some((p) => set.has(p.toLowerCase()));
+}
+
+/** Earliest visit date a non-Admin may use: today minus 3 months (31 May -> 28/29 Feb). Same rule as
+ *  private.sv_min_date() in supabase/sv_backdate.sql. Admin has no limit. */
+export function svMinDate(today: string): string {
+  const [y, m, d] = today.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 - 3, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
 }
