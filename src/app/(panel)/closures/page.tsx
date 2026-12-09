@@ -72,7 +72,7 @@ export default function ClosuresPage() {
         <Select value={f.project} onChange={(v) => setF({ ...f, project: v })} ariaLabel="Filter by project" options={all("All projects", rows.map((c) => c.project))} />
         <Select value={f.source} onChange={(v) => setF({ ...f, source: v })} ariaLabel="Filter by source" options={all("All sources", rows.map((c) => c.source))} />
         <SecondaryButton onClick={exportXlsx} disabled={!shown.length} className="ml-auto"><Download className="h-4 w-4" />Excel</SecondaryButton>
-        {user?.role === "Admin" && <AnalyticsExportButton filterLabel="Owner" allLabel="All owners" filePrefix="conversions" head={CONVERSIONS_HEAD} load={api.closuresExportAnalytics} />}
+        {user?.role === "Admin" && <AnalyticsExportButton filterLabel="Owners" filePrefix="conversions" head={CONVERSIONS_HEAD} load={api.closuresExportAnalytics} />}
       </div>
       <p className="text-sm text-ink-muted" aria-label={`Closures: ${shown.length}`}>{shown.length} closure{shown.length === 1 ? "" : "s"}</p>
 

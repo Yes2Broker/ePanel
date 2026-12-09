@@ -1,10 +1,11 @@
 "use client";
 // Filters / search here are not drafts; the edit popup below keeps one.
 
+import { AnalyticsExportButton } from "@/components/ui/analytics-export";
 import { useSession } from "@/context/session-context";
 import { DraftForm, useDraft } from "@/lib/drafts";
 import { useEffect, useMemo, useState } from "react";
-import { Download, FileDown, MapPin, Pencil, Search, Trash2 } from "lucide-react";
+import { Download, MapPin, Pencil, Search, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { DatePicker, Select } from "@/components/ui/pickers";
@@ -38,7 +39,6 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
   const [history, setHistory] = useState<SvVisit | null>(null);
   // Admin only (full phone numbers; the database checks it too).
   const isAdmin = useSession().user?.role === "Admin";
-  const [analytics, setAnalytics] = useState(false);
   const [editing, setEditing] = useState<SvVisit | null>(null);
   const [deleting, setDeleting] = useState<SvVisit | null>(null);
   const rows = useMemo(() => visits ?? [], [visits]);
@@ -93,7 +93,8 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
         <DatePicker value={f.to} onChange={(v) => set({ to: v })} min={f.from || undefined} ariaLabel="To date" placeholder="To" />
         {Object.values(f).some(Boolean) && <button type="button" onClick={() => setF({ group: "", person: "", project: "", source: "", type: "", from: "", to: "", q: "" })} className="min-h-10 px-2 text-sm font-medium text-brand">Clear</button>}
         <SecondaryButton onClick={exportXlsx} disabled={!shown.length} className="ml-auto"><Download className="h-4 w-4" />Excel</SecondaryButton>
-        {isAdmin && <SecondaryButton onClick={() => setAnalytics(true)}><FileDown className="h-4 w-4" />Export for Analytics</SecondaryButton>}
+        {isAdmin && <AnalyticsExportButton filterLabel="Groups" filePrefix="site_visits" head={["Date", "Visit Done By", "CustomerName", "Mobile No.", "Location", "Visited Project", "Source"]}
+          load={api.svExportAnalytics} mapRow={(r) => { const [y, m, d] = String(r[0]).split("-"); return [`${d}/${m}/${y}`, ...r.slice(1)]; }} />}
       </div>
 
       {error ? <ErrorBanner message={error} onRetry={reload} /> : loading && !visits ? <Skeleton className="h-48" /> : !shown.length ? (
@@ -149,7 +150,6 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
       )}
 
       <HistoryModal visit={history} onClose={() => setHistory(null)} />
-      {analytics && <AnalyticsExport meta={meta} onClose={() => setAnalytics(false)} />}
       {editing && <EditModal meta={meta} visit={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       <Modal open={!!deleting} onClose={() => setDeleting(null)} title="Delete this visit?" size="sm"
         footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={() => setDeleting(null)}>Cancel</SecondaryButton><PrimaryButton onClick={del} className="bg-status-danger hover:bg-status-danger/90">Delete</PrimaryButton></div>}>
@@ -225,40 +225,6 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
       <DraftForm draft={draft}>
         <VisitFields d={d} group={group} minDate={minDate} lists={lists} projects={projectChoices(meta, lists, group.id, d.projectIds)} notes={{ before: null, dup: notes.dup }} onChange={(p) => setD((x) => ({ ...x, ...p }))} />
       </DraftForm>
-    </Modal>
-  );
-}
-
-/** "Export for Analytics" (Admin): every visit of one group or all groups as a CSV for the analytics tool. */
-const CSV_HEAD = ["Date", "Visit Done By", "CustomerName", "Mobile No.", "Location", "Visited Project", "Source"];
-const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-function AnalyticsExport({ meta, onClose }: { meta: SvMeta; onClose: () => void }) {
-  const toast = useToast();
-  const [group, setGroup] = useState("");
-  const [busy, setBusy] = useState(false);
-  const download = async () => {
-    setBusy(true);
-    try {
-      const rows = await api.svExportAnalytics(group || null);
-      const lines = [CSV_HEAD.join(","), ...rows.map(([date, by, customer, mobile, loc, projects, source]) => {
-        const [y, m, d] = String(date).split("-");
-        return [`${d}/${m}/${y}`, by, customer, mobile, loc, projects, source].map((x) => csvCell(String(x ?? ""))).join(",");
-      })];
-      const name = group ? (meta.groups.find((g) => g.id === group)?.name ?? "group").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") : "all";
-      const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `site_visits_${name}_${todayISO()}.csv`; a.click(); URL.revokeObjectURL(a.href);
-      toast(`${rows.length} visit${rows.length === 1 ? "" : "s"} exported.`); onClose();
-    } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
-  };
-  return (
-    <Modal open onClose={onClose} title="Export for Analytics" size="sm"
-      footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={download} disabled={busy}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download CSV"}</PrimaryButton></div>}>
-      <div className="space-y-3">
-        <span className="block text-xs font-medium text-ink-muted">Group</span>
-        <Select variant="field" className="w-full" value={group} onChange={setGroup} ariaLabel="Export group" autoSingle={false}
-          options={[{ value: "", label: "All groups" }, ...meta.groups.map((g) => ({ value: g.id, label: g.name }))]} />
-        <p className="text-xs text-ink-faint">Every visit (all dates, oldest first) with full mobile numbers. Columns: {CSV_HEAD.join(", ")}.</p>
-      </div>
     </Modal>
   );
 }

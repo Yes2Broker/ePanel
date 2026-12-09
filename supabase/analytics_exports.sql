@@ -2,29 +2,40 @@
 -- "Export for Analytics" for Closures and Hot & warm clients (Admin only: full phone numbers).
 -- Same pattern as Site Visits (sv_export.sql): every row, all dates, oldest first; the panel
 -- writes the CSV. Each function returns { rows: [[...strings in column order]], filter: [{id, label}] }.
---   closures_export_analytics(token, owner)  -> conversions_<all|owner>_<date>.csv
---   hot_leads_export_analytics(token, user)  -> hot_leads_<all|user>_<date>.csv
+--   closures_export_analytics(token, owners[]) -> conversions_<all|name|selected>_<date>.csv
+--   hot_leads_export_analytics(token, users[])  -> hot_leads_<all|name|selected>_<date>.csv
 -- Names follow the "Others" rule (inactive / no employee -> "Others").
+-- Filters are lists (checkboxes): p_owners / p_users, empty or null = all.
 -- Run after closures_v2.sql. Safe to re-run.
 -- ===========================================================================
+drop function if exists public.closures_export_analytics(text, text);   -- one-person versions (functions, no data)
+drop function if exists public.hot_leads_export_analytics(text, text);
 
 create or replace function private.ddmmyyyy(d date) returns text
 language sql immutable as $$ select coalesce(to_char(d, 'DD/MM/YYYY'), '') $$;
 
--- Filter choices: everyone who appears, by id; several "Others" are told apart by their id.
+-- Filter choices (checkboxes): every active person who appears, by id, plus one "Others" (id '__others')
+-- for everyone inactive and rows with no employee.
 create or replace function private.export_people(p_ids text[]) returns jsonb
 language sql stable set search_path = public, private as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x.id,
-           'label', case when private.person_label(x.id, null) = 'Others' then 'Others (' || x.id || ')' else private.person_label(x.id, null) end)
-         order by private.person_label(x.id, null) = 'Others', private.person_label(x.id, null), x.id), '[]'::jsonb)
-  from (select distinct unnest(p_ids) as id) x where x.id is not null
+  select coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'label', private.person_label(x.id, null)) order by private.person_label(x.id, null), x.id)
+                   from (select distinct unnest(p_ids) as id) x where private.person_label(x.id, null) <> 'Others'), '[]'::jsonb)
+      || case when exists (select 1 from unnest(p_ids) x(id) where private.person_label(x.id, null) = 'Others')
+              then jsonb_build_array(jsonb_build_object('id', '__others', 'label', 'Others')) else '[]'::jsonb end
+$$;
+
+-- Is this person among the ticked ones? (empty / null list = everyone; '__others' = every "Others")
+create or replace function private.export_pick(p_id text, p_list text[]) returns boolean
+language sql stable set search_path = public, private as $$
+  select coalesce(cardinality(p_list), 0) = 0 or p_id = any (p_list)
+      or ('__others' = any (p_list) and private.person_label(p_id, null) = 'Others')
 $$;
 
 -- Closures -> "conversions". Columns:
 -- FirstName,LastName,Country ISD Code,Mobile No.,Email Id,Project Name,Property For,Property,Property Type,
 -- Property Location,Status Name,Converted Date,Source Name,Owner Name,Created Date,Next Reminder Date,
 -- Latest Site Visit Done Date,Total Visited Projects Name,Site Visit Done Count,IsSiteVisitDone,Make Call Count
-create or replace function public.closures_export_analytics(p_token text, p_owner text) returns jsonb
+create or replace function public.closures_export_analytics(p_token text, p_owners text[]) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
@@ -56,7 +67,7 @@ begin
         coalesce(c.call_count::text, '')
       ) order by c.closure_date, c.created_at)
       from closures c
-      where p_owner is null or c.owner_id = p_owner), '[]'::jsonb),
+      where private.export_pick(c.owner_id, p_owners)), '[]'::jsonb),
     'filter', private.export_people(array(select owner_id from closures)));
 end $$;
 
@@ -65,7 +76,7 @@ end $$;
 -- with no remarks just "Description: Booked" / "Description: Not interested").
 -- The table has no buy / rent or location of its own: every client is "Buy" (projects and resale), and
 -- Locations is the project's Lists location when it has one.
-create or replace function public.hot_leads_export_analytics(p_token text, p_user text) returns jsonb
+create or replace function public.hot_leads_export_analytics(p_token text, p_users text[]) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
@@ -87,12 +98,12 @@ begin
         to_char(h.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY HH12:MI:SS AM')
       ) order by h.created_at)
       from hot_clients h
-      where p_user is null or coalesce(h.created_by, h.employee_id) = p_user), '[]'::jsonb),
+      where private.export_pick(coalesce(h.created_by, h.employee_id), p_users)), '[]'::jsonb),
     'filter', private.export_people(array(select coalesce(created_by, employee_id) from hot_clients)));
 end $$;
 
 revoke execute on all functions in schema private from public, anon, authenticated;
-revoke execute on function public.closures_export_analytics(text, text) from public;
-grant execute on function public.closures_export_analytics(text, text) to anon, authenticated;
-revoke execute on function public.hot_leads_export_analytics(text, text) from public;
-grant execute on function public.hot_leads_export_analytics(text, text) to anon, authenticated;
+revoke execute on function public.closures_export_analytics(text, text[]) from public;
+grant execute on function public.closures_export_analytics(text, text[]) to anon, authenticated;
+revoke execute on function public.hot_leads_export_analytics(text, text[]) from public;
+grant execute on function public.hot_leads_export_analytics(text, text[]) to anon, authenticated;
