@@ -34,12 +34,17 @@ const CONVERSIONS_HEAD = ["FirstName", "LastName", "Country ISD Code", "Mobile N
 export default function ClosuresPage() {
   const { permissions, user } = useSession();
   const allowed = !!permissions?.closuresView;
+  // Period: Lifetime (every closure, no date limit) by default on every visit; Monthly is one month at a time.
+  // Not remembered, so a new visit always opens on Lifetime.
+  const [period, setPeriod] = useState<"lifetime" | "monthly">("lifetime");
   const [month, setMonth] = useState(todayISO().slice(0, 7));
-  const range = monthRange(month);
-  const list = useApi(() => (allowed ? api.closuresList(range.from, range.to) : Promise.resolve(null)), [allowed, month]);
+  const range = period === "monthly" ? monthRange(month) : { from: null, to: null };
+  const list = useApi(() => (allowed ? api.closuresList(range.from, range.to) : Promise.resolve(null)), [allowed, period, month]);
   const [f, setF] = useState({ owner: "", project: "", source: "", q: "" });
   const [editing, setEditing] = useState<Closure | "new" | null>(null);
-  const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
+  // Newest closure date first, then the newest entry: closures_list sends exactly that order
+  // (closure_date desc, created_at desc); the stable sort here keeps it.
+  const rows = useMemo(() => [...(list.data?.rows ?? [])].sort((x, y) => y.closureDate.localeCompare(x.closureDate)), [list.data]);
   const shown = useMemo(() => {
     const q = f.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
     return rows.filter((c) => (!f.owner || c.owner === f.owner) && (!f.project || c.project === f.project) && (!f.source || c.source === f.source)
@@ -54,15 +59,16 @@ export default function ClosuresPage() {
       Project: c.project, "Property for": c.propertyFor, Property: c.property, "Property type": c.propertyType, Location: c.location,
       Source: c.source, Owner: c.owner, "Lead creation date": c.createdDate, "Visited projects": c.visitedProjectsText, Remarks: c.remarks,
     }))), "Closures");
-    XLSX.writeFile(wb, `Y2B_Closures_${month}.xlsx`);
+    XLSX.writeFile(wb, `Y2B_Closures_${period === "monthly" ? month : "lifetime"}.xlsx`);
   };
 
   if (!allowed) return <EmptyState icon={Handshake} title="Closures aren't turned on for you" text="Ask Admin to switch on Closures – view." />;
   return (
     <div className="space-y-4 pb-20">
-      <PageHeader title="Closures" subtitle="Closed deals by closure date." actions={list.data?.canEdit ? <PrimaryButton onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add closure</PrimaryButton> : undefined} />
+      <PageHeader title="Closures" subtitle={period === "monthly" ? "Closed deals in the chosen month, newest first." : "All closed deals, newest first."} actions={list.data?.canEdit ? <PrimaryButton onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add closure</PrimaryButton> : undefined} />
       <div className="flex flex-wrap items-center gap-2">
-        <MonthField ariaLabel="Month" value={month} max={todayISO().slice(0, 7)} onChange={setMonth} />
+        <Select value={period} onChange={(v) => setPeriod(v as "lifetime" | "monthly")} ariaLabel="Period" options={[{ value: "lifetime", label: "Lifetime" }, { value: "monthly", label: "Monthly" }]} />
+        {period === "monthly" && <MonthField ariaLabel="Month" value={month} max={todayISO().slice(0, 7)} onChange={setMonth} />}
         <label className="relative min-w-0 flex-1 basis-full sm:basis-56">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search name or mobile" aria-label="Search closures"
@@ -77,7 +83,7 @@ export default function ClosuresPage() {
       <p className="text-sm text-ink-muted" aria-label={`Closures: ${shown.length}`}>{shown.length} closure{shown.length === 1 ? "" : "s"}</p>
 
       {list.error ? <ErrorBanner message={list.error} onRetry={list.reload} /> : !list.data ? <Skeleton className="h-48" /> : !shown.length ? (
-        <EmptyState icon={Handshake} title={rows.length ? "No closures match" : "No closures this month"} />
+        <EmptyState icon={Handshake} title={rows.length ? "No closures match" : period === "monthly" ? "No closures this month" : "No closures yet"} />
       ) : (
         <>
           <Card className="hidden overflow-x-auto lg:block">
