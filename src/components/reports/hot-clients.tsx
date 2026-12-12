@@ -1,6 +1,6 @@
 "use client";
 
-import { AnalyticsExportButton } from "@/components/ui/analytics-export";
+import { AnalyticsExportButton, downloadCsv } from "@/components/ui/analytics-export";
 import { useSession } from "@/context/session-context";
 import { DraftForm, useDraft } from "@/lib/drafts";
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
@@ -130,6 +130,27 @@ const byTemp = (a: { temperature?: HotTemp; expectedDate: string; name: string }
 
 // Stored values stay Closed-Won / Lost; people see Booked / Not interested.
 export const STATUS_LABEL: Record<HotStatus, string> = { Active: "Active", "Closed-Won": "Booked", Lost: "Not interested" };
+/** Status as the Analytics panel reads it. */
+const STATUS_STORED: Record<HotStatus, string> = { Active: "Active", "Closed-Won": "Won", Lost: "Lost" };
+
+/**
+ * One row of the Hot & warm sheet. The page's Excel button and "Export for Analytics" both use it, so the
+ * layout is the same: Employee, Type, Customer, Contact, Project, Expected closure, Remarks, Status, Added,
+ * Booked / not interested on. status "label" = the page's words (Booked / Not interested); "stored" = Active / Won / Lost.
+ */
+export function hotSheetRow(c: HotClient, o: { employee: boolean; status: "label" | "stored" }) {
+  return {
+    ...(o.employee ? { Employee: c.employeeName } : {}), Type: c.temperature ?? "Hot", Customer: c.name, Contact: c.phone, Project: c.project,
+    "Expected closure": c.expectedDate, Remarks: c.remarks, Status: (o.status === "stored" ? STATUS_STORED : STATUS_LABEL)[c.status],
+    Added: c.createdAt.slice(0, 10), "Booked / not interested on": c.closedOn ?? "",
+  };
+}
+export const HOT_SHEET_HEAD = ["Employee", "Type", "Customer", "Contact", "Project", "Expected closure", "Remarks", "Status", "Added", "Booked / not interested on"];
+export async function writeHotSheet(rows: ReturnType<typeof hotSheetRow>[], fileName: string) {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Hot clients");
+  XLSX.writeFile(wb, fileName);
+}
 const STATUS_CLS: Record<HotStatus, string> = {
   Active: "bg-brand-soft text-brand", "Closed-Won": "bg-status-successBg text-status-success", Lost: "bg-status-neutralBg text-ink-muted",
 };
@@ -301,13 +322,7 @@ export function HotClientsTab({ isManager }: { isManager: boolean }) {
     catch (e) { toast(errorMessage(e), "error"); }
   };
   const exportXlsx = async () => {
-    const XLSX = await import("xlsx");
-    const sheet = XLSX.utils.json_to_sheet(rows.map((c) => ({
-      ...(isManager ? { Employee: c.employeeName } : {}), Type: c.temperature ?? "Hot", Customer: c.name, Contact: c.phone, Project: c.project,
-      "Expected closure": c.expectedDate, Remarks: c.remarks, Status: STATUS_LABEL[c.status], Added: c.createdAt.slice(0, 10), "Booked / not interested on": c.closedOn ?? "",
-    })));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, sheet, "Hot clients");
-    XLSX.writeFile(wb, `Y2B_Hot_Warm_Clients_${today}.xlsx`);
+    await writeHotSheet(rows.map((c) => hotSheetRow(c, { employee: isManager, status: "label" })), `Y2B_Hot_Warm_Clients_${today}.xlsx`);
   };
 
   return (
@@ -333,10 +348,13 @@ export function HotClientsTab({ isManager }: { isManager: boolean }) {
           options={[{ value: "Active", label: "Active" }, { value: "Closed-Won", label: "Booked" }, { value: "Lost", label: "Not interested" }, { value: "all", label: "All statuses" }]} />
         <div className="ml-auto flex gap-2">
           <SecondaryButton onClick={exportXlsx} disabled={!rows.length}><Download className="h-4 w-4" /> Excel</SecondaryButton>
-          {isAdmin && <AnalyticsExportButton filterLabel="Users" filePrefix="hot_leads"
-            // Status: only Active by default, like the page.
-            extra={{ label: "Status", options: [{ id: "Active", label: "Active" }, { id: "Closed-Won", label: "Won" }, { id: "Lost", label: "Lost" }], defaults: ["Active"] }}
-            head={["Name", "Mobile No.", "Activity Title", "Activity Details", "Locations", "User", "Created Date"]} load={api.hotLeadsExportAnalytics} />}
+          {isAdmin && <AnalyticsExportButton<HotClient> filterLabel="Employees" filePrefix="hot_warm_clients"
+            // Analytics replaces its whole list on each upload and counts booked / lost rows: all statuses by default.
+            extra={{ label: "Status", options: [{ id: "Active", label: "Active" }, { id: "Closed-Won", label: "Won" }, { id: "Lost", label: "Lost" }], defaults: ["Active", "Closed-Won", "Lost"] }}
+            load={api.hotLeadsExportAnalytics}
+            // UTF-8 CSV with the Excel button's 10 columns; dates YYYY-MM-DD; commas / line breaks quoted.
+            writeFile={(list) => downloadCsv(`hot_warm_clients_${todayISO()}.csv`, HOT_SHEET_HEAD,
+              list.map((c) => { const r: Record<string, unknown> = hotSheetRow(c, { employee: true, status: "stored" }); return HOT_SHEET_HEAD.map((h) => r[h]); }))} />}
           <PrimaryButton onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add client</PrimaryButton>
         </div>
       </div>

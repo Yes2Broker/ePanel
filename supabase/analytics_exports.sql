@@ -3,7 +3,7 @@
 -- Same pattern as Site Visits (sv_export.sql): every row, all dates, oldest first; the panel
 -- writes the CSV. Each function returns { rows: [[...strings in column order]], filter: [{id, label}] }.
 --   closures_export_analytics(token, owners[]) -> conversions_<all|name|selected>_<date>.csv
---   hot_leads_export_analytics(token, users[])  -> hot_leads_<all|name|selected>_<date>.csv
+--   hot_leads_export_analytics(token, users[], statuses[]) -> client records for hot_warm_clients_<date>.xlsx (written by the panel)
 -- Names follow the "Others" rule (inactive / no employee -> "Others").
 -- Filters are lists (checkboxes): p_owners / p_users, empty or null = all.
 -- Run after closures_v2.sql. Safe to re-run.
@@ -72,12 +72,12 @@ begin
     'filter', private.export_people(array(select owner_id from closures)));
 end $$;
 
--- Hot & warm clients -> "hot leads". Columns: Name,Mobile No.,Activity Title,Activity Details,Locations,User,Created Date
--- Activity Details: "Buy: <project>, (<Hot|Warm>), Description: <remarks>" (+ " – Booked" / " – Not interested";
--- with no remarks just "Description: Booked" / "Description: Not interested").
--- The table has no buy / rent or location of its own: every client is "Buy" (projects and resale), and
--- Locations is the project's Lists location when it has one.
--- p_statuses: 'Active' / 'Closed-Won' / 'Lost' (empty / null = all; the panel ticks only Active by default).
+-- Hot & warm clients -> the Analytics panel's "Hot & Warm Clients" card. The panel writes an .xlsx
+-- with the same 10 columns as the page's Excel button (Employee, Type, Customer, Contact, Project,
+-- Expected closure, Remarks, Status, Added, Booked / not interested on), Status as Active / Won / Lost.
+-- Returns { rows: [the page's client records], filter: [{id, label}] (every employee with clients) }.
+-- p_users: the ticked employees (the client's owner); p_statuses: 'Active' / 'Closed-Won' / 'Lost'.
+-- Either empty / null = all. Oldest first.
 create or replace function public.hot_leads_export_analytics(p_token text, p_users text[], p_statuses text[] default null) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
@@ -86,24 +86,13 @@ begin
   if me.role <> 'Admin' then raise exception 'Only Admin can export Hot & warm clients for analytics.' using errcode = '42501'; end if;
   return jsonb_build_object(
     'rows', coalesce((
-      select jsonb_agg(jsonb_build_array(
-        h.customer_name,
-        h.customer_phone,
-        'Changed Property Status',
-        'Buy: ' || coalesce(nullif(private.hc_project_name(h.list_project_id, h.project_name), ''), '-')
-          -- Hot / Warm while active; the real status once it's closed.
-          || ', (' || case h.status when 'Lost' then 'Lost' when 'Closed-Won' then 'Won' else coalesce(h.temperature, 'Hot') end || '), Description:'
-          -- notes and the label, joined by " – "; either may be missing (no stray spaces or dashes)
-          || coalesce(' ' || nullif(concat_ws(' – ', nullif(btrim(h.remarks), ''),
-                case h.status when 'Closed-Won' then 'Booked' when 'Lost' then 'Not interested' end), ''), ''),
-        coalesce((select l.name from lists_projects p join list_items l on l.id = p.location_id where p.id = h.list_project_id), ''),
-        private.person_label(coalesce(h.created_by, h.employee_id), null),
-        to_char(h.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY HH12:MI:SS AM')
-      ) order by h.created_at)
+      select jsonb_agg(private.hc_json(h) order by h.created_at, h.id)
       from hot_clients h
-      where private.export_pick(coalesce(h.created_by, h.employee_id), p_users)
+      where (coalesce(cardinality(p_users), 0) = 0 or h.employee_id = any (p_users))
         and (coalesce(cardinality(p_statuses), 0) = 0 or h.status = any (p_statuses))), '[]'::jsonb),
-    'filter', private.export_people(array(select coalesce(created_by, employee_id) from hot_clients)));
+    'filter', coalesce((
+      select jsonb_agg(jsonb_build_object('id', e.id, 'label', e.name || case when e.status <> 'Active' then ' (inactive)' else '' end) order by e.name)
+      from employees e where exists (select 1 from hot_clients h where h.employee_id = e.id)), '[]'::jsonb));
 end $$;
 
 revoke execute on all functions in schema private from public, anon, authenticated;

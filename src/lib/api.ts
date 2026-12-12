@@ -124,7 +124,8 @@ export const api = {
   listMerge: (kind: ListKind, from: string, into: string) => rpc<number>("list_merge", { p_kind: kind, p_from: from, p_into: into }),
   svMeta: () => rpc<SvMeta>("sv_meta"),
   closuresExportAnalytics: (owners: string[] | null) => rpc<{ rows: string[][]; filter: { id: string; label: string }[] }>("closures_export_analytics", { p_owners: owners }),
-  hotLeadsExportAnalytics: (users: string[] | null, statuses?: string[]) => rpc<{ rows: string[][]; filter: { id: string; label: string }[] }>("hot_leads_export_analytics", { p_users: users, p_statuses: statuses ?? null }),
+  /** Admin only: the page's client records for the Analytics "Hot & Warm Clients" sheet. */
+  hotLeadsExportAnalytics: (users: string[] | null, statuses?: string[]) => rpc<{ rows: HotClient[]; filter: { id: string; label: string }[] }>("hot_leads_export_analytics", { p_users: users, p_statuses: statuses ?? null }),
   /** Admin only: [date, done by, customer, mobile, location, projects, source] per visit, oldest first. */
   svExportAnalytics: (groupIds: string[] | null) => rpc<{ rows: string[][]; filter: { id: string; label: string }[] }>("sv_export_analytics", { p_groups: groupIds }),
   closuresList: (from: string | null, to: string | null) => rpc<ClosureList>("closures_list", { p_from: from, p_to: to }),

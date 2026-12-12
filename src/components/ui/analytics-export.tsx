@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api";
 import { todayISO } from "@/lib/utils";
 
-export interface AnalyticsData { rows: string[][]; filter: { id: string; label: string }[] }
+export interface AnalyticsData<R = string[]> { rows: R[]; filter: { id: string; label: string }[] }
 
 /** A CSV cell: quoted when it holds a comma, quote or line break. */
 export const csvCell = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -30,15 +30,17 @@ const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "
  * load(list): list = the ticked ids, or null when everything is ticked (= all rows).
  * File: <prefix>_<all | the one name | selected>_<YYYY-MM-DD>.csv.
  */
-export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, mapRow, extra }: {
-  filterLabel: string; head: string[]; filePrefix: string; load: (list: string[] | null, extra?: string[]) => Promise<AnalyticsData>;
+export function AnalyticsExportButton<R = string[]>({ filterLabel, head, filePrefix, load, mapRow, extra, writeFile, downloadLabel = "Download CSV" }: {
+  filterLabel: string; head?: string[]; filePrefix: string; load: (list: string[] | null, extra?: string[]) => Promise<AnalyticsData<R>>;
+  /** Write the file yourself (e.g. an .xlsx) instead of the CSV. */ writeFile?: (rows: R[]) => void | Promise<void>;
+  /** The popup's download button. */ downloadLabel?: string;
   /** A second checkbox group (e.g. Status), ticked as `defaults` each time the popup opens; its ticks go to load(). */
   extra?: { label: string; options: { id: string; label: string }[]; defaults: string[] };
-  /** Optional per-row change before writing (e.g. date format). */ mapRow?: (r: string[]) => unknown[];
+  /** Optional per-row change before writing the CSV (e.g. date format). */ mapRow?: (r: R) => unknown[];
 }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [choices, setChoices] = useState<AnalyticsData["filter"] | null>(null);
+  const [choices, setChoices] = useState<AnalyticsData<R>["filter"] | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [extraTicked, setExtraTicked] = useState<string[]>(extra?.defaults ?? []);
@@ -56,7 +58,8 @@ export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, map
     try {
       const d = await load(all ? null : ticked, extra ? extraTicked : undefined);
       const tag = all ? "all" : ticked.length === 1 ? slug(choices.find((c) => c.id === ticked[0])?.label ?? ticked[0]) : "selected";
-      downloadCsv(`${filePrefix}_${tag}_${todayISO()}.csv`, head, mapRow ? d.rows.map(mapRow) : d.rows);
+      if (writeFile) await writeFile(d.rows);
+      else downloadCsv(`${filePrefix}_${tag}_${todayISO()}.csv`, head ?? [], mapRow ? d.rows.map(mapRow) : (d.rows as unknown as unknown[][]));
       toast(`${d.rows.length} row${d.rows.length === 1 ? "" : "s"} exported.`); setOpen(false);
     } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
@@ -67,7 +70,7 @@ export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, map
         footer={<div className="flex items-center justify-end gap-2">
           {choices && (!ticked.length || (extra && !extraTicked.length)) && <span className="mr-auto text-xs text-status-danger">Tick at least one{extra && !extraTicked.length ? ` ${extra.label.toLowerCase()}` : ""}.</span>}
           <SecondaryButton onClick={() => setOpen(false)}>Cancel</SecondaryButton>
-          <PrimaryButton onClick={download} disabled={busy || !choices || !ticked.length || (!!extra && !extraTicked.length)}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download CSV"}</PrimaryButton>
+          <PrimaryButton onClick={download} disabled={busy || !choices || !ticked.length || (!!extra && !extraTicked.length)}><Download className="h-4 w-4" />{busy ? "Preparing…" : downloadLabel}</PrimaryButton>
         </div>}>
         <div className="space-y-2">
           {extra && (
