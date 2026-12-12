@@ -10,6 +10,7 @@
 -- ===========================================================================
 drop function if exists public.closures_export_analytics(text, text);   -- one-person versions (functions, no data)
 drop function if exists public.hot_leads_export_analytics(text, text);
+drop function if exists public.hot_leads_export_analytics(text, text[]);   -- before the status filter
 
 create or replace function private.ddmmyyyy(d date) returns text
 language sql immutable as $$ select coalesce(to_char(d, 'DD/MM/YYYY'), '') $$;
@@ -76,7 +77,8 @@ end $$;
 -- with no remarks just "Description: Booked" / "Description: Not interested").
 -- The table has no buy / rent or location of its own: every client is "Buy" (projects and resale), and
 -- Locations is the project's Lists location when it has one.
-create or replace function public.hot_leads_export_analytics(p_token text, p_users text[]) returns jsonb
+-- p_statuses: 'Active' / 'Closed-Won' / 'Lost' (empty / null = all; the panel ticks only Active by default).
+create or replace function public.hot_leads_export_analytics(p_token text, p_users text[], p_statuses text[] default null) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
@@ -89,7 +91,8 @@ begin
         h.customer_phone,
         'Changed Property Status',
         'Buy: ' || coalesce(nullif(private.hc_project_name(h.list_project_id, h.project_name), ''), '-')
-          || ', (' || coalesce(h.temperature, 'Hot') || '), Description:'
+          -- Hot / Warm while active; the real status once it's closed.
+          || ', (' || case h.status when 'Lost' then 'Lost' when 'Closed-Won' then 'Won' else coalesce(h.temperature, 'Hot') end || '), Description:'
           -- notes and the label, joined by " – "; either may be missing (no stray spaces or dashes)
           || coalesce(' ' || nullif(concat_ws(' – ', nullif(btrim(h.remarks), ''),
                 case h.status when 'Closed-Won' then 'Booked' when 'Lost' then 'Not interested' end), ''), ''),
@@ -98,12 +101,13 @@ begin
         to_char(h.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY HH12:MI:SS AM')
       ) order by h.created_at)
       from hot_clients h
-      where private.export_pick(coalesce(h.created_by, h.employee_id), p_users)), '[]'::jsonb),
+      where private.export_pick(coalesce(h.created_by, h.employee_id), p_users)
+        and (coalesce(cardinality(p_statuses), 0) = 0 or h.status = any (p_statuses))), '[]'::jsonb),
     'filter', private.export_people(array(select coalesce(created_by, employee_id) from hot_clients)));
 end $$;
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 revoke execute on function public.closures_export_analytics(text, text[]) from public;
 grant execute on function public.closures_export_analytics(text, text[]) to anon, authenticated;
-revoke execute on function public.hot_leads_export_analytics(text, text[]) from public;
-grant execute on function public.hot_leads_export_analytics(text, text[]) to anon, authenticated;
+revoke execute on function public.hot_leads_export_analytics(text, text[], text[]) from public;
+grant execute on function public.hot_leads_export_analytics(text, text[], text[]) to anon, authenticated;

@@ -334,6 +334,8 @@ export function HotClientsTab({ isManager }: { isManager: boolean }) {
         <div className="ml-auto flex gap-2">
           <SecondaryButton onClick={exportXlsx} disabled={!rows.length}><Download className="h-4 w-4" /> Excel</SecondaryButton>
           {isAdmin && <AnalyticsExportButton filterLabel="Users" filePrefix="hot_leads"
+            // Status: only Active by default, like the page.
+            extra={{ label: "Status", options: [{ id: "Active", label: "Active" }, { id: "Closed-Won", label: "Won" }, { id: "Lost", label: "Lost" }], defaults: ["Active"] }}
             head={["Name", "Mobile No.", "Activity Title", "Activity Details", "Locations", "User", "Created Date"]} load={api.hotLeadsExportAnalytics} />}
           <PrimaryButton onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add client</PrimaryButton>
         </div>

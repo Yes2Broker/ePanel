@@ -30,8 +30,10 @@ const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "
  * load(list): list = the ticked ids, or null when everything is ticked (= all rows).
  * File: <prefix>_<all | the one name | selected>_<YYYY-MM-DD>.csv.
  */
-export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, mapRow }: {
-  filterLabel: string; head: string[]; filePrefix: string; load: (list: string[] | null) => Promise<AnalyticsData>;
+export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, mapRow, extra }: {
+  filterLabel: string; head: string[]; filePrefix: string; load: (list: string[] | null, extra?: string[]) => Promise<AnalyticsData>;
+  /** A second checkbox group (e.g. Status), ticked as `defaults` each time the popup opens; its ticks go to load(). */
+  extra?: { label: string; options: { id: string; label: string }[]; defaults: string[] };
   /** Optional per-row change before writing (e.g. date format). */ mapRow?: (r: string[]) => unknown[];
 }) {
   const toast = useToast();
@@ -39,18 +41,20 @@ export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, map
   const [choices, setChoices] = useState<AnalyticsData["filter"] | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [extraTicked, setExtraTicked] = useState<string[]>(extra?.defaults ?? []);
   useEffect(() => {
     if (!open) return;
-    setChoices(null); setTicked([]);
-    load(null).then((d) => { setChoices(d.filter); setTicked(d.filter.map((c) => c.id)); }).catch((e) => { toast(errorMessage(e), "error"); setChoices([]); });
+    // (extra ticks reset below each time the popup opens)
+    setChoices(null); setTicked([]); setExtraTicked(extra?.defaults ?? []);
+    load(null, extra ? extra.options.map((o) => o.id) : undefined).then((d) => { setChoices(d.filter); setTicked(d.filter.map((c) => c.id)); }).catch((e) => { toast(errorMessage(e), "error"); setChoices([]); });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = !!choices && ticked.length === choices.length;
   const toggle = (id: string, on: boolean) => setTicked((t) => (on ? [...t, id] : t.filter((x) => x !== id)));
   const download = async () => {
-    if (!choices || !ticked.length) return;
+    if (!choices || !ticked.length || (extra && !extraTicked.length)) return;
     setBusy(true);
     try {
-      const d = await load(all ? null : ticked);
+      const d = await load(all ? null : ticked, extra ? extraTicked : undefined);
       const tag = all ? "all" : ticked.length === 1 ? slug(choices.find((c) => c.id === ticked[0])?.label ?? ticked[0]) : "selected";
       downloadCsv(`${filePrefix}_${tag}_${todayISO()}.csv`, head, mapRow ? d.rows.map(mapRow) : d.rows);
       toast(`${d.rows.length} row${d.rows.length === 1 ? "" : "s"} exported.`); setOpen(false);
@@ -61,11 +65,20 @@ export function AnalyticsExportButton({ filterLabel, head, filePrefix, load, map
       <SecondaryButton onClick={() => { setChoices(null); setTicked([]); setOpen(true); }}><FileDown className="h-4 w-4" />Export for Analytics</SecondaryButton>
       <Modal open={open} onClose={() => setOpen(false)} title="Export for Analytics" size="sm"
         footer={<div className="flex items-center justify-end gap-2">
-          {choices && !ticked.length && <span className="mr-auto text-xs text-status-danger">Tick at least one.</span>}
+          {choices && (!ticked.length || (extra && !extraTicked.length)) && <span className="mr-auto text-xs text-status-danger">Tick at least one{extra && !extraTicked.length ? ` ${extra.label.toLowerCase()}` : ""}.</span>}
           <SecondaryButton onClick={() => setOpen(false)}>Cancel</SecondaryButton>
-          <PrimaryButton onClick={download} disabled={busy || !choices || !ticked.length}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download CSV"}</PrimaryButton>
+          <PrimaryButton onClick={download} disabled={busy || !choices || !ticked.length || (!!extra && !extraTicked.length)}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download CSV"}</PrimaryButton>
         </div>}>
         <div className="space-y-2">
+          {extra && (
+            <div className="mb-3 space-y-1.5" role="group" aria-label={extra.label}>
+              <span className="block text-xs font-medium text-ink-muted">{extra.label}</span>
+              {extra.options.map((o) => (
+                <CheckRow key={o.id} checked={extraTicked.includes(o.id)} label={o.label}
+                  onChange={(v) => setExtraTicked((t) => (v ? [...t, o.id] : t.filter((x) => x !== o.id)))} />
+              ))}
+            </div>
+          )}
           <span className="block text-xs font-medium text-ink-muted">{filterLabel}</span>
           {!choices ? <p className="text-sm text-ink-faint">Loading…</p> : (
             <>
