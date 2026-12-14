@@ -16,7 +16,7 @@ import { ReportTotals, SalesReportType } from "@/types";
 import { cn, formatDate, todayISO } from "@/lib/utils";
 
 type Period = "today" | "mtd";
-const LEGEND = "FL Fresh Leads · CM Calls Made · P Positive · SVS Site Visit Scheduled · SVD Site Visit Done · WI Walk In · B Bookings · VC% Done ÷ Calls · CC% Bookings ÷ Done";
+const LEGEND = "FL Fresh Leads · CM Calls Made · P Positive · SVS Site Visit Scheduled · SVD Site Visit Done · WI Walk In · TVD Total Visit Done (SVD + WI) · B Bookings · VC% Total Visit Done ÷ Calls · CC% Bookings ÷ Total Visit Done";
 const COLS: { key: keyof ReportTotals; label: string; title: string }[] = [
   { key: "leads", label: "FL", title: "Fresh Leads" },
   { key: "calls", label: "CM", title: "Calls Made" },
@@ -24,6 +24,7 @@ const COLS: { key: keyof ReportTotals; label: string; title: string }[] = [
   { key: "scheduled", label: "SVS", title: "Site Visit Scheduled" },
   { key: "done", label: "SVD", title: "Site Visit Done" },
   { key: "walkIn", label: "WI", title: "Walk In" },
+  { key: "totalDone", label: "TVD", title: "Total Visit Done (Site Visit Done + Walk In)" },
   { key: "tokens", label: "B", title: "Bookings / Tokens" },
   { key: "siteVisitConversion", label: "VC%", title: "Site Visit Conversion" },
   { key: "closureConversion", label: "CC%", title: "Closure Conversion" },
@@ -143,7 +144,7 @@ export function TeamSummary() {
         {legendOpen && <p className="rounded-xl bg-white p-3 text-xs leading-relaxed text-ink-muted md:hidden">{LEGEND}</p>}
         <ErrorBanner message={summary.error} onRetry={summary.reload} />
         {summary.loading && !summary.data ? <Loading /> : (summary.data ?? []).map((g) => {
-          const cols = COLS.filter((c) => c.key !== "walkIn" || g.type === "Sole Selling");
+          const cols = COLS.filter((c) => (c.key !== "walkIn" && c.key !== "totalDone") || g.type === "Sole Selling");
           return (
             <Card key={`${g.type}-${g.projectId}`} className="overflow-hidden p-0">
               <div className="flex items-center justify-between border-b border-surface-border px-4 py-3">

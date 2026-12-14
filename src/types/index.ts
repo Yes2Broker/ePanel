@@ -172,6 +172,7 @@ export interface ReportTotals {
   done: number;
   tokens: number;
   walkIn: number;
+  /** Site Visit Done + Walk In Done (both conversions use it). */ totalDone: number;
   siteVisitConversion: string;
   closureConversion: string;
 }

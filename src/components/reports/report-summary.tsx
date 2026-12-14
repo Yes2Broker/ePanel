@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { SalesReportDetail } from "@/types";
 import { shortDate, time12, visitStatusLabel } from "@/lib/report-format";
-import { formatDateTime, initials } from "@/lib/utils";
+import { formatDateTime, initials, cn } from "@/lib/utils";
 import { photosLoaded, usePhotos } from "@/lib/avatars";
 
 /** Today vs MTD popup — the same table and lists as the old forms. */
@@ -29,13 +29,16 @@ export function ReportSummary({
   // The image waits for the hot clients and the photo (part of the picture).
   const image = useReportImage(captureRef, report, hot.loading || !photo.ready ? undefined : `${JSON.stringify(hot.data ?? "none")}|${photo.src ?? ""}`);
   const hotBlock = hotText(hot.data, report.date);
-  const rows: [string, string | number, string | number][] = [
+  // [label, day, MTD, bold]
+  const rows: [string, string | number, string | number, boolean?][] = [
     ["Fresh Leads Received", report.today.leads, report.mtd.leads],
     ["Calls Made", report.today.calls, report.mtd.calls],
     ["Meaningful Conversations Done", report.today.positive, report.mtd.positive],
     ["Site Visits Scheduled", report.today.scheduled, report.mtd.scheduled],
     ["Site Visit Done", report.today.done, report.mtd.done],
-    ...(sole ? [["Walk In Done", report.today.walkIn, report.mtd.walkIn] as [string, number, number]] : []),
+    ...(sole ? [["Walk In Done", report.today.walkIn, report.mtd.walkIn] as [string, number, number],
+      // Site Visit Done + Walk In Done; the conversions below use it.
+      ["Total Visit Done", report.today.totalDone ?? report.today.done + report.today.walkIn, report.mtd.totalDone ?? report.mtd.done + report.mtd.walkIn, true] as [string, number, number, boolean]] : []),
     ["Bookings", report.today.tokens, report.mtd.tokens],
     ["Site Visit Conversion %", report.today.siteVisitConversion, report.mtd.siteVisitConversion],
     ["Closure Conversion%", report.today.closureConversion, report.mtd.closureConversion],
@@ -47,7 +50,7 @@ export function ReportSummary({
     const text = [
       `*Daily Report – ${report.title}*`, `Name: ${report.employeeName}`, `Date: ${shortDate(report.date)}`,
       ...(sole && report.projectName ? [`Project: ${report.projectName}`] : []), "",
-      ...rows.map(([label, t, m]) => `${label}: ${t} (MTD ${m})`), "",
+      ...rows.map(([label, t, m, bold]) => (bold ? `*${label}: ${t} (MTD ${m})*` : `${label}: ${t} (MTD ${m})`)), "",
       list("Today's Visit Done", report.doneVisits.map((v) => `${v.client} – ${time12(v.time)}`)),
       ...(sole ? ["", list("Today's Walk In Done", report.walkIns)] : []), "",
       list("Site Visit Scheduled Details", report.scheduledDetails.map((v) => `${v.client} – ${shortDate(v.date)}${v.status === "Pending" && !v.rescheduleDate ? "" : ` · ${visitStatusLabel(v)}`}`)),
@@ -106,11 +109,11 @@ export function ReportSummary({
               </tr>
             </thead>
             <tbody>
-              {rows.map(([label, t, m]) => (
-                <tr key={label} className="border-t border-surface-border">
-                  <td className="px-3 py-2 text-ink-muted">{label}</td>
-                  <td className="px-2 py-2 text-center font-semibold text-ink">{t}</td>
-                  <td className="px-2 py-2 text-center font-semibold text-ink">{m}</td>
+              {rows.map(([label, t, m, bold]) => (
+                <tr key={label} className="border-t border-surface-border" data-bold={bold ? "" : undefined}>
+                  <td className={cn("px-3 py-2", bold ? "font-bold text-ink" : "text-ink-muted")}>{label}</td>
+                  <td className={cn("px-2 py-2 text-center text-ink", bold ? "font-extrabold" : "font-semibold")}>{t}</td>
+                  <td className={cn("px-2 py-2 text-center text-ink", bold ? "font-extrabold" : "font-semibold")}>{m}</td>
                 </tr>
               ))}
             </tbody>

@@ -249,8 +249,10 @@ language sql stable set search_path = public, private as $$
     'leads', coalesce(sum(leads), 0), 'calls', coalesce(sum(calls), 0), 'positive', coalesce(sum(positive), 0),
     'scheduled', coalesce(sum(scheduled), 0), 'done', coalesce(sum(done), 0), 'tokens', coalesce(sum(tokens), 0),
     'walkIn', coalesce(sum(walk_in), 0),
-    'siteVisitConversion', private.pct(coalesce(sum(done), 0), coalesce(sum(calls), 0)),
-    'closureConversion', private.pct(coalesce(sum(tokens), 0), coalesce(sum(done), 0))
+    -- Total Visit Done = Site Visit Done + Walk In Done; both conversions use it.
+    'totalDone', coalesce(sum(done), 0) + coalesce(sum(walk_in), 0),
+    'siteVisitConversion', private.pct(coalesce(sum(done), 0) + coalesce(sum(walk_in), 0), coalesce(sum(calls), 0)),
+    'closureConversion', private.pct(coalesce(sum(tokens), 0), coalesce(sum(done), 0) + coalesce(sum(walk_in), 0))
   )
   from sales_reports
   where deleted_at is null and (p_emp is null or employee_id = p_emp) and report_type = p_type

@@ -26,6 +26,10 @@ function shortName(full: string) {
 }
 // One decimal, same as the panel: 1.1%, 0.7%, 0.0%.
 const pct = (a: number, b: number) => `${b ? (Math.round((a / b) * 1000) / 10).toFixed(1) : "0.0"}%`;
+/** Total Visit Done = Site Visit Done + Walk In Done (both conversions use it). */
+const tvd = (t: Totals) => t.done + (t.walkIn ?? 0);
+const vc = (t: Totals) => pct(tvd(t), t.calls);   // Visit Conversion = Total Visit Done / Calls Made
+const cc = (t: Totals) => pct(t.tokens, tvd(t));  // Closure Conversion = Bookings / Total Visit Done
 
 function dateLabel(iso: string) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
@@ -43,34 +47,40 @@ function section(g: Group, key: "daily" | "wtd" | "mtd", label: string) {
   const thName = `${thBase}text-align:left;padding-left:10px;`;
   const tdBase = "padding:10px 0;font-size:14px;border-bottom:1px solid #ececec;text-align:center;color:#2d3748;white-space:nowrap;";
   const tdName = "padding:10px 0 10px 10px;font-size:13px;border-bottom:1px solid #ececec;text-align:left;font-weight:600;color:#1a202c;word-break:break-word;";
-  const cols = ["FL", "CM", "P", "SVS", "SVD", "B"];
+  // Sole Selling also has walk-ins: Walk In and Total Visit Done (bold) after Site Visit Done.
+  const sole = g.type === "Sole Selling";
+  const cols = sole ? ["FL", "CM", "P", "SVS", "SVD", "WI", "TVD", "B"] : ["FL", "CM", "P", "SVS", "SVD", "B"];
+  const span = cols.length + 1;
+  const cells = (t: Totals) => sole ? [t.leads, t.calls, t.positive, t.scheduled, t.done, t.walkIn ?? 0, tvd(t), t.tokens] : [t.leads, t.calls, t.positive, t.scheduled, t.done, t.tokens];
   const rows = g.rows.map((r) => {
     const t = r[key];
     // Off today and no report: say why instead of a row of zeros.
     if (key === "daily" && r.off && !r.filed) {
-      return `<tr><td style="${tdName}">${esc(shortName(r.name))}</td><td colspan="6" style="${tdBase}color:#718096;font-style:italic;">${esc(r.off)}</td></tr>`;
+      return `<tr><td style="${tdName}">${esc(shortName(r.name))}</td><td colspan="${cols.length}" style="${tdBase}color:#718096;font-style:italic;">${esc(r.off)}</td></tr>`;
     }
-    return `<tr><td style="${tdName}">${esc(shortName(r.name))}</td>${[t.leads, t.calls, t.positive, t.scheduled, t.done, t.tokens]
-      .map((v) => `<td style="${tdBase}">${v}</td>`).join("")}</tr>`;
-  }).join("") || `<tr><td colspan="7" style="${tdBase}color:#a0aec0;">No reports</td></tr>`;
+    return `<tr><td style="${tdName}">${esc(shortName(r.name))}</td>${cells(t)
+      .map((v, i) => `<td style="${tdBase}${cols[i] === "TVD" ? "font-weight:800;color:#1a202c;" : ""}">${v}</td>`).join("")}</tr>`;
+  }).join("") || `<tr><td colspan="${span}" style="${tdBase}color:#a0aec0;">No reports</td></tr>`;
   const grand = g.totals[key];
   const tile = (lbl: string, val: string | number) =>
     `<td style="width:25%;padding:4px 2px;vertical-align:top;background:#f8f9ff;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-radius:8px;"><tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid ${a}44;border-radius:8px;padding:8px 2px 6px;text-align:center;"><div style="font-size:9px;font-weight:800;color:${a};text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;">${lbl}</div><div style="font-size:17px;font-weight:800;color:#1a202c;line-height:1;">${val}</div></td></tr></table></td>`;
   const tiles1 = `<tr>${tile("FL", grand.leads)}${tile("CM", grand.calls)}${tile("P", grand.positive)}${tile("SVS", grand.scheduled)}</tr>`;
-  const tiles2 = `<tr>${tile("SVD", grand.done)}${tile("B", grand.tokens)}${tile("VC%", pct(grand.done, grand.calls))}${tile("CC%", pct(grand.tokens, grand.done))}</tr>`;
+  const tiles2 = sole
+    ? `<tr>${tile("SVD", grand.done)}${tile("WI", grand.walkIn ?? 0)}${tile("TVD", tvd(grand))}${tile("B", grand.tokens)}</tr><tr>${tile("VC%", vc(grand))}${tile("CC%", cc(grand))}<td></td><td></td></tr>`
+    : `<tr>${tile("SVD", grand.done)}${tile("B", grand.tokens)}${tile("VC%", vc(grand))}${tile("CC%", cc(grand))}</tr>`;
   return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin-bottom:24px;">`
-    + `<tr><td colspan="7" bgcolor="${a}" style="background:${a};color:#fff;font-size:14px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;padding:10px;text-align:center;">${label}</td></tr>`
-    + `<tr><td bgcolor="${a}" style="${thName}width:26%;">Name</td>${cols.map((h) => `<td bgcolor="${a}" style="${thBase}width:12.4%">${h}</td>`).join("")}</tr>`
+    + `<tr><td colspan="${span}" bgcolor="${a}" style="background:${a};color:#fff;font-size:14px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;padding:10px;text-align:center;">${label}</td></tr>`
+    + `<tr><td bgcolor="${a}" style="${thName}width:26%;">Name</td>${cols.map((h) => `<td bgcolor="${a}" style="${thBase}width:${(74 / cols.length).toFixed(1)}%">${h}</td>`).join("")}</tr>`
     + rows
-    + `<tr><td colspan="7" bgcolor="${a}" style="background:${a};color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;padding:5px 8px;">TEAM TOTAL</td></tr>`
-    + `<tr><td colspan="7" style="padding:0;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;"><tbody>${tiles1}${tiles2}</tbody></table></td></tr>`
+    + `<tr><td colspan="${span}" bgcolor="${a}" style="background:${a};color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;padding:5px 8px;">TEAM TOTAL</td></tr>`
+    + `<tr><td colspan="${span}" style="padding:0;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;"><tbody>${tiles1}${tiles2}</tbody></table></td></tr>`
     + `</table>`;
 }
 
 const LEGEND: [string, string][] = [
   ["FL", "Fresh Leads"], ["CM", "Calls Made"], ["P", "Positive Responses"], ["SVS", "Site Visit Scheduled"],
-  ["SVD", "Site Visit Done"], ["B", "Bookings / Tokens"], ["VC%", "Visit Conversion (Done ÷ Calls)"],
-  ["CC%", "Closure Conversion (Bookings ÷ Done)"], ["WTD", "Week-To-Date (Mon to Today)"], ["MTD", "Month-To-Date (1st to Today)"],
+  ["SVD", "Site Visit Done"], ["WI", "Walk In Done (Sole Selling)"], ["TVD", "Total Visit Done (SVD + WI)"], ["B", "Bookings / Tokens"],
+  ["VC%", "Visit Conversion (Total Visit Done ÷ Calls)"], ["CC%", "Closure Conversion (Bookings ÷ Total Visit Done)"], ["WTD", "Week-To-Date (Mon to Today)"], ["MTD", "Month-To-Date (1st to Today)"],
 ];
 
 function buildHtml(g: Group, date: string) {
@@ -98,7 +108,8 @@ function buildText(g: Group, date: string) {
     }
     const t = g.totals[key];
     lines.push(`TOTAL        | ${t.leads} | ${t.calls} | ${t.positive} | ${t.scheduled} | ${t.done} | ${t.tokens}`,
-      `VC%=${pct(t.done, t.calls)}  CC%=${pct(t.tokens, t.done)}`, "");
+      ...(g.type === "Sole Selling" ? [`WI=${t.walkIn ?? 0}  TVD=${tvd(t)}`] : []),
+      `VC%=${vc(t)}  CC%=${cc(t)}`, "");
   }
   lines.push("FL=Fresh Leads | CM=Calls Made | P=Positive | SVS=Site Visit Scheduled | SVD=Site Visit Done | B=Bookings",
     "VC%=Visit Conversion | CC%=Closure Conversion | WTD=Week-To-Date | MTD=Month-To-Date");
