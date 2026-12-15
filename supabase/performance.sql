@@ -1,15 +1,22 @@
 -- ===========================================================================
 -- Performance: a fortnight report (1-15 and 16-month end) to motivate the team.
--- One row per active employee (not Admin):
---   Leads      = Fresh Leads Received (Daily Reports, all report types) in the period
---   Calls      = Calls Made (Daily Reports)
---   Visits     = Site Visits of type "First visit" done by the employee, visit date in the period
---   Revisits   = Site Visits of type "Revisit" (same rules)
---   Converted  = Closures owned by the employee, closure date in the period
---   Visit Rate % = Visits / Leads; Revisit Rate % = Revisits / Visits;
---   Closure Rate % = Converted / (Visits + Revisits); 1 decimal, 0.0% when the divisor is 0.
---   Rank: Converted, then Visits, then Revisits (equal on all three = same rank).
--- Visit types are matched by their fixed meaning in Lists (first / revisit), so renames don't matter.
+-- Sales only: one row per ACTIVE employee (role Employee) whose department means "Sales" (its fixed
+-- role in Lists, so renaming the department changes nothing). Admin, HR, Tech and every other department are left
+-- out everywhere (table, awards, image, copy text, dashboard card, previous-period ranks).
+--   Leads            = Fresh Leads Received (Daily Reports, all report types) in the period
+--   Calls            = Calls Made (Daily Reports)
+--   Visit Done       = Site Visit Done (Daily Reports)
+--   Walk In Done     = Walk In Done (Daily Reports)
+--   Total Visit Done = Visit Done + Walk In Done
+--   Revisits         = Site Visits of type "Revisit" done by the employee, visit date in the period
+--   Converted        = Closures owned by the employee, closure date in the period
+--   Visit Rate %   = Total Visit Done / Leads
+--   Revisit Rate % = Revisits / (Total Visit Done + Revisits)   (never above 100%)
+--   Closure Rate % = Converted / Total Visit Done              (same base as the daily report)
+--   1 decimal, 0.0% when the divisor is 0.
+--   Rank: Converted, then Total Visit Done, then Revisits (equal on all three = same rank).
+-- Awards (for the WhatsApp text): Top Closer, Visit Champion (Total Visit Done), Follow-up Star;
+-- skipped when the top value is 0; ties go to the higher-ranked person.
 -- Full report: Admin only (performance_report). Everyone else: only their own row (performance_mine).
 -- Safe to re-run; deletes nothing.
 -- ===========================================================================
@@ -35,23 +42,35 @@ $$;
 create or replace function private.perf_label(s date, e date) returns text
 language sql immutable as $$ select extract(day from s)::int || '–' || extract(day from e)::int || ' ' || to_char(s, 'Mon YYYY') $$;
 
--- Everything for one date range, one row per active non-Admin employee, ranked.
+-- Everything for one date range, one row per active Sales employee, ranked.
+drop function if exists private.perf_rows(date, date);   -- its columns changed (a function, no data)
 create or replace function private.perf_rows(p_from date, p_to date)
-returns table (id text, name text, leads int, calls int, visits int, revisits int, converted int, rnk int)
+returns table (id text, name text, leads int, calls int, visit_done int, walk_in int, total_done int, revisits int, converted int, rnk int)
 language sql stable set search_path = public, private as $$
-  with e as (select e.id, e.name from employees e where e.status = 'Active' and e.role <> 'Admin'),
-  r as (select employee_id, sum(leads) as leads, sum(calls) as calls from sales_reports
+  -- Active, department role Sales, and not an Admin / HR account (even one filed under Sales).
+  with e as (select e.id, e.name from employees e where e.status = 'Active' and private.dept_role(e) = 'sales' and e.role = 'Employee'),
+  r as (select employee_id, sum(leads) as leads, sum(calls) as calls, sum(done) as done, sum(walk_in) as walk_in from sales_reports
         where deleted_at is null and report_date between p_from and p_to group by employee_id),
   v as (select v.done_by_id,
-               count(*) filter (where coalesce(li.role, case v.visit_type when 'First visit' then 'first' when 'Revisit' then 'revisit' end) = 'first') as visits,
-               count(*) filter (where coalesce(li.role, case v.visit_type when 'First visit' then 'first' when 'Revisit' then 'revisit' end) = 'revisit') as revisits
+               count(*) filter (where coalesce(li.role, case v.visit_type when 'Revisit' then 'revisit' end) = 'revisit') as revisits
         from sv_visits v left join list_items li on li.id = v.type_id
         where v.visit_date between p_from and p_to and v.done_by_id is not null group by v.done_by_id),
   c as (select owner_id, count(*) as converted from closures where closure_date between p_from and p_to and owner_id is not null group by owner_id),
   t as (select e.id, e.name, coalesce(r.leads, 0)::int as leads, coalesce(r.calls, 0)::int as calls,
-               coalesce(v.visits, 0)::int as visits, coalesce(v.revisits, 0)::int as revisits, coalesce(c.converted, 0)::int as converted
+               coalesce(r.done, 0)::int as visit_done, coalesce(r.walk_in, 0)::int as walk_in,
+               (coalesce(r.done, 0) + coalesce(r.walk_in, 0))::int as total_done,
+               coalesce(v.revisits, 0)::int as revisits, coalesce(c.converted, 0)::int as converted
         from e left join r on r.employee_id = e.id left join v on v.done_by_id = e.id left join c on c.owner_id = e.id)
-  select t.*, (rank() over (order by t.converted desc, t.visits desc, t.revisits desc))::int from t
+  select t.*, (rank() over (order by t.converted desc, t.total_done desc, t.revisits desc))::int from t
+$$;
+
+-- One row as JSON (the page, the image, the dashboard card).
+create or replace function private.perf_json(p_leads int, p_calls int, p_done int, p_walk int, p_total int, p_rev int, p_conv int, p_rank int, p_prev int) returns jsonb
+language sql immutable set search_path = public, private as $$
+  select jsonb_build_object('leads', p_leads, 'calls', p_calls, 'visitDone', p_done, 'walkIn', p_walk, 'totalDone', p_total,
+    'revisits', p_rev, 'converted', p_conv,
+    'visitRate', private.pct(p_total, p_leads), 'revisitRate', private.pct(p_rev, p_total + p_rev), 'closureRate', private.pct(p_conv, p_total),
+    'rank', p_rank, 'prevRank', p_prev, 'move', p_prev - p_rank)
 $$;
 
 -- The full report for one period (Admin). p_start: any day of the period; null = the latest finished one.
@@ -83,27 +102,16 @@ begin
                   -- the current period, then 24 earlier ones (one fortnight back each time)
                   from (with recursive w(s, k) as (select v_cur, 0 union all select private.perf_start(w.s - 1), w.k + 1 from w where w.k < 24)
                         select s from w) p),
-      'rows', coalesce((select jsonb_agg(jsonb_build_object(
-          'id', j.id, 'name', j.name, 'leads', j.leads, 'calls', j.calls, 'visits', j.visits, 'revisits', j.revisits, 'converted', j.converted,
-          'visitRate', private.pct(j.visits, j.leads), 'revisitRate', private.pct(j.revisits, j.visits),
-          'closureRate', private.pct(j.converted, j.visits + j.revisits),
-          'rank', j.rnk, 'prevRank', j.prev_rnk, 'move', j.prev_rnk - j.rnk) order by j.rnk, j.name) from j), '[]'::jsonb),
+      'rows', coalesce((select jsonb_agg(jsonb_build_object('id', j.id, 'name', j.name)
+          || private.perf_json(j.leads, j.calls, j.visit_done, j.walk_in, j.total_done, j.revisits, j.converted, j.rnk, j.prev_rnk)
+          order by j.rnk, j.name) from j), '[]'::jsonb),
       'awards', (select coalesce(jsonb_agg(a.x order by a.o), '[]'::jsonb) from (
-          select 1 as o, (select jsonb_build_object('key', 'closer', 'title', 'Top Closer', 'id', id, 'name', name, 'value', converted::text, 'unit', 'converted')
+          select 1 as o, (select jsonb_build_object('key', 'closer', 'title', 'Top Closer', 'id', id, 'name', name, 'value', converted)
                           from j where converted > 0 order by converted desc, rnk, name limit 1) as x
-          union all select 2, (select jsonb_build_object('key', 'visits', 'title', 'Visit Champion', 'id', id, 'name', name, 'value', visits::text, 'unit', 'visits')
-                          from j where visits > 0 order by visits desc, rnk, name limit 1)
-          union all select 3, (select jsonb_build_object('key', 'revisits', 'title', 'Follow-up Star', 'id', id, 'name', name, 'value', revisits::text, 'unit', 'revisits')
+          union all select 2, (select jsonb_build_object('key', 'visits', 'title', 'Visit Champion', 'id', id, 'name', name, 'value', total_done)
+                          from j where total_done > 0 order by total_done desc, rnk, name limit 1)
+          union all select 3, (select jsonb_build_object('key', 'revisits', 'title', 'Follow-up Star', 'id', id, 'name', name, 'value', revisits)
                           from j where revisits > 0 order by revisits desc, rnk, name limit 1)
-          union all select 4, (select jsonb_build_object('key', 'rate', 'title', 'Best Closure Rate', 'id', id, 'name', name,
-                                        'value', private.pct(converted, visits + revisits), 'unit', converted || ' of ' || (visits + revisits))
-                          from j where visits + revisits >= 5 and converted > 0
-                          order by converted::numeric / (visits + revisits) desc, rnk, name limit 1)
-          union all select 5, (select jsonb_build_object('key', 'calls', 'title', 'Most Calls', 'id', id, 'name', name, 'value', calls::text, 'unit', 'calls')
-                          from j where calls > 0 order by calls desc, rnk, name limit 1)
-          union all select 6, (select jsonb_build_object('key', 'improved', 'title', 'Most Improved', 'id', id, 'name', name,
-                                        'value', '+' || (prev_rnk - rnk), 'unit', case when prev_rnk - rnk = 1 then 'place' else 'places' end)
-                          from j where prev_rnk is not null and prev_rnk - rnk > 0 order by prev_rnk - rnk desc, rnk, name limit 1)
         ) a where a.x is not null),
       'note', coalesce((select note from performance_notes where period_start = v_start), '')));
 end $$;
@@ -122,7 +130,7 @@ begin
   on conflict (period_start) do update set note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
 end $$;
 
--- An employee's own row and rank for the latest finished period (their dashboard). Admin: null.
+-- An employee's own row and rank for the latest finished period (their dashboard). Not in Sales: null.
 create or replace function public.performance_mine(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
@@ -139,10 +147,7 @@ begin
     select jsonb_build_object(
       'period', jsonb_build_object('start', v_start, 'end', v_end, 'label', private.perf_label(v_start, v_end)),
       'of', (select count(*) from cur),
-      'row', jsonb_build_object('leads', c.leads, 'calls', c.calls, 'visits', c.visits, 'revisits', c.revisits, 'converted', c.converted,
-          'visitRate', private.pct(c.visits, c.leads), 'revisitRate', private.pct(c.revisits, c.visits),
-          'closureRate', private.pct(c.converted, c.visits + c.revisits),
-          'rank', c.rnk, 'prevRank', p.rnk, 'move', p.rnk - c.rnk))
+      'row', private.perf_json(c.leads, c.calls, c.visit_done, c.walk_in, c.total_done, c.revisits, c.converted, c.rnk, p.rnk))
     from cur c left join prev p on p.id = c.id where c.id = me.id);
 end $$;
 

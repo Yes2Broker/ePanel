@@ -2,7 +2,7 @@
 // The period picker is not a draft; the appreciation note below keeps one.
 
 import { useEffect, useRef, useState } from "react";
-import { Award, MapPin, Percent, Phone, Repeat, Share2, TrendingUp, Trophy } from "lucide-react";
+import { Award, Check, Copy, Download, Share2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/pickers";
@@ -18,9 +18,24 @@ import { cn } from "@/lib/utils";
 import type { PerfAward, PerfReport, PerfRow } from "@/types";
 import { RankMove } from "@/components/performance/rank-move";
 
-const AWARD_ICON: Record<string, typeof Trophy> = { closer: Trophy, visits: MapPin, revisits: Repeat, rate: Percent, calls: Phone, improved: TrendingUp };
-const COLS = ["Leads", "Calls", "Visits", "Revisits", "Converted", "Visit Rate %", "Revisit Rate %", "Closure Rate %"] as const;
-const cells = (r: PerfRow) => [r.leads, r.calls, r.visits, r.revisits, r.converted, r.visitRate, r.revisitRate, r.closureRate];
+const COLS = ["Leads", "Calls", "Visit Done", "Walk In Done", "Total Visit Done", "Revisits", "Converted", "Visit Rate %", "Revisit Rate %", "Closure Rate %"] as const;
+const BOLD = 4;   // Total Visit Done
+const cells = (r: PerfRow) => [r.leads, r.calls, r.visitDone, r.walkIn, r.totalDone, r.revisits, r.converted, r.visitRate, r.revisitRate, r.closureRate];
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The WhatsApp text: title, period, note (if saved), the three awards (skipped at 0) and the leaderboard. */
+function shareText(r: PerfReport) {
+  const award = (key: PerfAward["key"]) => r.awards.find((a) => a.key === key);
+  const closer = award("closer"), visits = award("visits"), rev = award("revisits");
+  const awards = [
+    closer && `Top Closer: ${closer.name} – ${plural(closer.value, "closure", "closures")}`,
+    visits && `Visit Champion: ${visits.name} – ${plural(visits.value, "visit", "visits")} (Total Visit Done)`,
+    rev && `Follow-up Star: ${rev.name} – ${plural(rev.value, "revisit", "revisits")}`,
+  ].filter(Boolean).join("\n");
+  const board = r.rows.map((x) => `${x.rank}. ${x.name} – Conv ${x.converted} · Visits ${x.totalDone} · Revisits ${x.revisits}`).join("\n");
+  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}${r.period.current ? " (so far)" : ""}`, r.note.trim(), awards, `Leaderboard:\n${board}`]
+    .filter(Boolean).join("\n\n");
+}
 
 /** Performance (Admin): the fortnight report. Every number comes from performance_report (supabase/performance.sql). */
 export default function PerformancePage() {
@@ -43,7 +58,6 @@ export default function PerformancePage() {
             <span className="text-xs text-ink-faint">Compared with {d.previous.label}</span>
           </div>
           <NoteBox key={d.period.start} report={d} onSaved={rep.reload} />
-          <Awards awards={d.awards} />
           <PerfTable rows={d.rows} />
         </>
       )}
@@ -75,39 +89,21 @@ function NoteBox({ report, onSaved }: { report: PerfReport; onSaved: () => void 
   );
 }
 
-function Awards({ awards }: { awards: PerfAward[] }) {
-  if (!awards.length) return <p className="text-sm text-ink-faint">No awards this period yet.</p>;
-  return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Awards">
-      {awards.map((a) => {
-        const Icon = AWARD_ICON[a.key] ?? Award;
-        return (
-          <li key={a.key} data-award={a.key}><Card className="h-full p-3">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand"><Icon className="h-3.5 w-3.5" aria-hidden />{a.title}</p>
-            <p className="mt-1.5 break-words text-sm font-semibold text-ink">{a.name}</p>
-            <p className="text-lg font-bold tabular-nums text-ink">{a.value} <span className="text-xs font-normal text-ink-faint">{a.unit}</span></p>
-          </Card></li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function PerfTable({ rows }: { rows: PerfRow[] }) {
   if (!rows.length) return <EmptyState icon={Award} title="No active employees" />;
   return (
     <Card className="overflow-x-auto">
-      <table className="w-full min-w-[760px] text-sm" aria-label="Performance">
+      <table className="w-full min-w-[900px] text-sm" aria-label="Performance">
         <thead><tr className="border-b border-surface-border text-xs font-medium uppercase tracking-wide text-ink-faint">
           <th className="px-3 py-2.5 text-left">#</th><th className="px-3 py-2.5 text-left">Name</th>
-          {COLS.map((c) => <th key={c} className="px-3 py-2.5 text-right">{c}</th>)}
+          {COLS.map((c, i) => <th key={c} className={cn("px-3 py-2.5 text-right", i === BOLD && "text-ink")}>{c}</th>)}
         </tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-b border-surface-border last:border-0" data-emp={r.id}>
               <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums"><span data-rank>{r.rank}</span> <RankMove move={r.move} /></td>
               <td className="px-3 py-2.5 font-medium text-ink">{r.name}</td>
-              {cells(r).map((v, i) => <td key={COLS[i]} className={cn("px-3 py-2.5 text-right tabular-nums", i === 4 && "font-semibold text-ink")}>{v}</td>)}
+              {cells(r).map((v, i) => <td key={COLS[i]} className={cn("px-3 py-2.5 text-right tabular-nums", i === BOLD && "font-bold text-ink")} data-col={COLS[i]}>{v}</td>)}
             </tr>
           ))}
         </tbody>
@@ -116,11 +112,12 @@ function PerfTable({ rows }: { rows: PerfRow[] }) {
   );
 }
 
-/** One clean portrait image (note + awards + table) for WhatsApp, in the daily report image's style. */
+/** One landscape image for WhatsApp (logo, title, period, note if saved, the table), daily-report style; plus "Copy text". */
 function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const fileRef = useRef<Promise<File | null> | null>(null);
   const name = `Y2B_Performance_${report.period.start}.png`;
   const render = () => {
@@ -135,7 +132,7 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
   };
   // Phones need the image ready before the tap (share sheet), so draw it as soon as the preview shows.
   useEffect(() => { const t = window.setTimeout(render, 300); return () => window.clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const share = async () => {
+  const download = async () => {
     setBusy(true);
     try {
       const file = await render();
@@ -148,46 +145,45 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
       document.body.appendChild(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } finally { setBusy(false); }
   };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(shareText(report)); setCopied(true); window.setTimeout(() => setCopied(false), 2500); }
+    catch { toast("Couldn't copy on this device.", "error"); }
+  };
   return (
     <Modal open onClose={onClose} title="Share Performance" size="lg"
-      footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Close</SecondaryButton><PrimaryButton onClick={share} disabled={busy}><Share2 className="h-4 w-4" />{busy ? "Preparing…" : "Share image"}</PrimaryButton></div>}>
+      footer={<div className="flex flex-wrap justify-end gap-2">
+        <SecondaryButton onClick={onClose}>Close</SecondaryButton>
+        <SecondaryButton onClick={copy} aria-live="polite">{copied ? <><Check className="h-4 w-4" />Copied</> : <><Copy className="h-4 w-4" />Copy text</>}</SecondaryButton>
+        <PrimaryButton onClick={download} disabled={busy}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download"}</PrimaryButton>
+      </div>}>
       <div className="overflow-x-auto">
-        <div ref={ref} data-share-image className="w-[560px] space-y-4 bg-white px-5 py-4 text-ink">
-          <div className="flex items-center gap-3">
-            <LogoIcon size={40} />
+        {/* Landscape and large type, so every column and name reads clearly on a phone. */}
+        <div ref={ref} data-share-image className="w-[1200px] space-y-5 bg-white px-8 py-6 text-ink">
+          <div className="flex items-center gap-4">
+            <LogoIcon size={56} />
             <div>
-              <p className="text-base font-bold">Fortnight Performance</p>
-              <p className="text-sm text-ink-muted">{report.period.label}{report.period.current ? " (so far)" : ""}</p>
+              <p className="text-2xl font-bold">Fortnight Performance</p>
+              <p className="text-lg text-ink-muted">{report.period.label}{report.period.current ? " (so far)" : ""}</p>
             </div>
           </div>
-          {report.note && <p className="whitespace-pre-wrap rounded-xl bg-brand-soft px-3 py-2 text-sm text-ink">{report.note}</p>}
-          {report.awards.length > 0 && (
-            <div className="grid grid-cols-3 gap-2">
-              {report.awards.map((a) => (
-                <div key={a.key} className="rounded-xl border border-surface-border px-2.5 py-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-brand">{a.title}</p>
-                  <p className="truncate text-sm font-semibold">{a.name}</p>
-                  <p className="text-sm font-bold tabular-nums">{a.value} <span className="text-[10px] font-normal text-ink-faint">{a.unit}</span></p>
-                </div>
-              ))}
-            </div>
-          )}
-          <table className="w-full overflow-hidden rounded-xl border border-surface-border text-[11px]">
+          {report.note.trim() && <p className="whitespace-pre-wrap rounded-xl bg-brand-soft px-4 py-3 text-lg text-ink">{report.note}</p>}
+          <table className="w-full overflow-hidden rounded-xl border border-surface-border text-[17px]">
             <thead><tr className="bg-ink text-white">
-              <th className="px-1.5 py-1.5 text-left font-medium">#</th><th className="px-1.5 py-1.5 text-left font-medium">Name</th>
-              {["Leads", "Calls", "Visits", "Revisits", "Conv.", "Visit %", "Revisit %", "Closure %"].map((h) => <th key={h} className="px-1 py-1.5 text-right font-medium">{h}</th>)}
+              <th className="px-3 py-3 text-left font-medium">#</th><th className="px-3 py-3 text-left font-medium">Name</th>
+              {["Leads", "Calls", "Visit Done", "Walk In", "Total Visit Done", "Revisits", "Converted", "Visit %", "Revisit %", "Closure %"].map((h, i) =>
+                <th key={h} className={cn("px-2 py-3 text-right", i === BOLD ? "font-bold" : "font-medium")}>{h}</th>)}
             </tr></thead>
             <tbody>
               {report.rows.map((r) => (
                 <tr key={r.id} className="border-t border-surface-border">
-                  <td className="whitespace-nowrap px-1.5 py-1.5 font-semibold">{r.rank} <RankMove move={r.move} className="text-[10px]" /></td>
-                  <td className="px-1.5 py-1.5 font-medium">{r.name}</td>
-                  {cells(r).map((v, i) => <td key={i} className={cn("px-1 py-1.5 text-right tabular-nums", i === 4 && "font-bold")}>{v}</td>)}
+                  <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{r.rank} <RankMove move={r.move} className="text-sm" /></td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-medium">{r.name}</td>
+                  {cells(r).map((v, i) => <td key={i} className={cn("px-2 py-2.5 text-right tabular-nums", i === BOLD && "font-bold")}>{v}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="text-center text-[10px] text-ink-faint">Yes2Broker · Rank: Converted, then Visits, then Revisits</p>
+          <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, then Total Visit Done, then Revisits</p>
         </div>
       </div>
     </Modal>

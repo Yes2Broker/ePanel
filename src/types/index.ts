@@ -524,10 +524,12 @@ export interface ClosureList { canEdit: boolean; rows: Closure[]; owners: { id: 
 // Performance (supabase/performance.sql): fortnights 1-15 and 16-month end.
 export interface PerfPeriod { start: string; end: string; label: string; current?: boolean; to?: string }
 export interface PerfRow {
-  id: string; name: string; leads: number; calls: number; visits: number; revisits: number; converted: number;
+  id: string; name: string; leads: number; calls: number;
+  /** Daily Reports: Site Visit Done, Walk In Done and their sum. */ visitDone: number; walkIn: number; totalDone: number;
+  revisits: number; converted: number;
   visitRate: string; revisitRate: string; closureRate: string;
   /** Rank this period; prevRank / move (= prevRank - rank, positive = up) against the previous period. */ rank: number; prevRank: number | null; move: number | null;
 }
-export interface PerfAward { key: string; title: string; id: string; name: string; value: string; unit: string }
+export interface PerfAward { key: "closer" | "visits" | "revisits"; title: string; id: string; name: string; value: number }
 export interface PerfReport { period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string }
 export interface PerfMine { period: PerfPeriod; of: number; row: Omit<PerfRow, "id" | "name"> }
