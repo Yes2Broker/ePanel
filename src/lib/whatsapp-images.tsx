@@ -121,7 +121,7 @@ export async function fortnightImage(r: FortnightData) {
         )}
       </div>
       <div style={{ display: "flex", justifyContent: "center", marginTop: 22, fontSize: 18, color: MUTED }}>
-        {`Yes2Broker · Rank: Converted, then Site Visits, then Revisits${r.crm ? ` · CRM data as of ${when} · ${r.crm.total.toLocaleString("en-IN")} leads` : ""}`}
+        {`Yes2Broker · Rank: Converted, Site Visits, Revisits, Hot Clients, Calls, Active Leads, Name${r.crm ? ` · CRM data as of ${when} · ${r.crm.total.toLocaleString("en-IN")} leads` : ""}`}
       </div>
     </div>, W, H);
 }

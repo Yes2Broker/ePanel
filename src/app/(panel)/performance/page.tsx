@@ -236,7 +236,7 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
               )}
             </tbody>
           </table>
-          <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, then Site Visits, then Revisits{report.crm ? ` · ${crmLine(report)}` : ""}</p>
+          <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, Site Visits, Revisits, Hot Clients, Calls, Active Leads, Name{report.crm ? ` · ${crmLine(report)}` : ""}</p>
         </div>
       </FitWidth>
     </Modal>

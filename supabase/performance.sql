@@ -16,8 +16,10 @@
 --   Converted    = Closures owned by the employee, closure date in the period
 --   Visit %   = Site Visits / New Leads;  Revisit % = Revisits / (Site Visits + Revisits);
 --   Closure % = Converted / Total Visits; 1 decimal, 0.0% when the divisor is 0.
---   Rank (this period and the previous one, for the arrows): Converted, then Site Visits, then
---   Revisits (equal on all three = same rank).
+--   Rank (this period and the previous one, for the arrows), step by step, the next step only on a tie:
+--   Converted, Site Visits (walk-ins never count), Revisits, Hot Clients, Calls, Active Leads (no CRM = 0),
+--   Name A-Z. Every person gets a unique rank (1, 2, 3, ...). Hot Clients and Active Leads are counts
+--   as of now (not dated), so both periods use the current values.
 --
 -- CRM: the browser reads the CRM file and sends only (owner, status, count) rows; crm_upload
 -- replaces the summary in one transaction. No lead row, phone number or customer is ever stored.
@@ -184,10 +186,16 @@ begin
   where private.crm_norm(a ->> 'alias') <> '' and exists (select 1 from employees e where e.id = a ->> 'employeeId');
 end $$;
 
+-- Hot clients now (Active + Hot), per owner.
+create or replace function private.perf_hot() returns table (employee_id text, hot int)
+language sql stable set search_path = public as $$
+  select employee_id, count(*)::int from hot_clients where status = 'Active' and coalesce(temperature, 'Hot') = 'Hot' group by employee_id
+$$;
+
 -- ---------------------------------------------------------------------------
 -- The ranking
 -- ---------------------------------------------------------------------------
--- Period numbers for one date range, one row per Sales employee, ranked (Converted, Site Visits, Revisits).
+-- Period numbers for one date range, one row per Sales employee, each with a unique rank (see the top of this file).
 drop function if exists private.perf_rows(date, date);   -- its columns changed (a function, no data)
 create or replace function private.perf_rows(p_from date, p_to date)
 returns table (id text, name text, leads int, calls int, visit_done int, walk_in int, total_done int, revisits int, converted int, rnk int)
@@ -205,7 +213,9 @@ language sql stable set search_path = public, private as $$
                (coalesce(r.done, 0) + coalesce(r.walk_in, 0))::int as total_done,
                coalesce(v.revisits, 0)::int as revisits, coalesce(c.converted, 0)::int as converted
         from e left join r on r.employee_id = e.id left join v on v.done_by_id = e.id left join c on c.owner_id = e.id)
-  select t.*, (rank() over (order by t.converted desc, t.visit_done desc, t.revisits desc))::int from t
+  select t.*, (row_number() over (order by t.converted desc, t.visit_done desc, t.revisits desc, coalesce(h.hot, 0) desc, t.calls desc,
+                                       coalesce(l.active_leads, 0) desc, lower(t.name), t.name, t.id))::int
+  from t left join private.perf_hot() h on h.employee_id = t.id left join private.crm_leads() l on l.employee_id = t.id
 $$;
 
 -- One row as JSON (the page, the image, the dashboard card). CRM numbers null = no upload yet.
@@ -219,11 +229,6 @@ language sql immutable set search_path = public, private as $$
     'rank', p_rank, 'prevRank', p_prev, 'move', p_prev - p_rank)
 $$;
 
--- Hot clients now (Active + Hot), per owner.
-create or replace function private.perf_hot() returns table (employee_id text, hot int)
-language sql stable set search_path = public as $$
-  select employee_id, count(*)::int from hot_clients where status = 'Active' and coalesce(temperature, 'Hot') = 'Hot' group by employee_id
-$$;
 
 -- The full report for one period (Admin). p_start: any day of the period; null = the latest finished one.
 -- The report itself (no access check): used by performance_report (Admin) and the WhatsApp job (whatsapp.sql).
