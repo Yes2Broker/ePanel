@@ -11,6 +11,7 @@ import { ComingSoonCard } from "@/components/feature/coming-soon";
 import { InstallBanner } from "@/components/pwa/install-banner";
 import { WinnerBanner } from "@/components/leaderboard/winner-banner";
 import { ProfileNudge } from "@/components/employees/profile-nudge";
+import { MyPerformance } from "@/components/performance/my-performance";
 import { Card } from "@/components/ui/card";
 import { StatusPill } from "@/components/ui/pills";
 import { ErrorBanner, Loading, PageHeader } from "@/components/ui/page";
@@ -133,6 +134,7 @@ export default function EmployeeDashboardPage() {
         actions={available.length > 0 && <CustomiseButton onClick={() => setCustomising(true)} />} />
       <InstallBanner />
       <ProfileNudge />
+      <MyPerformance />
       <WinnerBanner />
       <ComingSoonCard />
       <ErrorBanner message={error} onRetry={reload} />

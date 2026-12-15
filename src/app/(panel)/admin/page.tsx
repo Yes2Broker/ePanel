@@ -12,6 +12,7 @@ import { ComingSoonCard } from "@/components/feature/coming-soon";
 import { InstallBanner } from "@/components/pwa/install-banner";
 import { WinnerBanner } from "@/components/leaderboard/winner-banner";
 import { ProfileNudge } from "@/components/employees/profile-nudge";
+import { MyPerformance } from "@/components/performance/my-performance";
 import { Card } from "@/components/ui/card";
 import { ErrorBanner, Loading, PageHeader } from "@/components/ui/page";
 import { useSession } from "@/context/session-context";
@@ -109,6 +110,8 @@ export default function AdminDashboardPage() {
       <PageHeader title="Dashboard" subtitle="Your team at a glance." actions={<CustomiseButton onClick={() => setCustomising(true)} />} />
       <InstallBanner />
       <ProfileNudge />
+      {/* HR is ranked like everyone (Admin: nothing). */}
+      <MyPerformance />
       <WinnerBanner />
       <ComingSoonCard />
 
