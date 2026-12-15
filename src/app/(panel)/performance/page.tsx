@@ -49,7 +49,8 @@ function shareText(r: PerfReport) {
   if (top.length) lines.push(`Well done ${top.join(" and ")} for a strong effort in the top 3.`);
   if (closer && closer.value > 0 && closer.id !== first?.id) lines.push(`Congratulations *${closer.name}* on ${plural(closer.value, "closure", "closures")}!`);
   if (star && star.value > 0) lines.push(`*${star.name}* – excellent follow-ups with ${plural(star.value, "revisit", "revisits")}.`);
-  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}${r.period.current ? " (so far)" : ""}`, r.note.trim(), lines.join("\n"),
+  // Every paragraph separated by one blank line; skipped lines leave no gap.
+  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}`, r.note.trim(), ...lines,
     "Every visit brings us closer to the next booking. Let's keep the momentum going and make the next fortnight even better. Keep it up, team!"]
     .filter(Boolean).join("\n\n");
 }
@@ -202,7 +203,7 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
             <LogoIcon size={56} />
             <div>
               <p className="text-2xl font-bold">Fortnight Performance</p>
-              <p className="text-lg text-ink-muted">{report.period.label}{report.period.current ? " (so far)" : ""}</p>
+              <p className="text-lg text-ink-muted">{report.period.label}</p>
             </div>
           </div>
           {report.note.trim() && <p className="whitespace-pre-wrap rounded-xl bg-brand-soft px-4 py-3 text-lg text-ink">{report.note}</p>}
