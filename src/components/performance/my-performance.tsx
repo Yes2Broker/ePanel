@@ -15,8 +15,9 @@ export function MyPerformance() {
   if (!data) return null;
   const r = data.row;
   const stats: [string, string | number][] = [
-    ["Leads", r.leads], ["Calls", r.calls], ["Visit Done", r.visitDone], ["Walk In Done", r.walkIn], ["Total Visit Done", r.totalDone],
-    ["Revisits", r.revisits], ["Converted", r.converted], ["Visit Rate", r.visitRate], ["Revisit Rate", r.revisitRate], ["Closure Rate", r.closureRate],
+    ["New Leads", r.newLeads], ["Total Leads", r.totalLeads ?? "–"], ["Active Leads", r.activeLeads ?? "–"], ["Hot Clients", r.hotClients],
+    ["Calls", r.calls], ["Site Visits", r.siteVisits], ["Walk In", r.walkIn], ["Total Visits", r.totalVisits],
+    ["Revisits", r.revisits], ["Converted", r.converted], ["Visit %", r.visitRate], ["Revisit %", r.revisitRate], ["Closure %", r.closureRate],
   ];
   return (
     <Card className="p-4 sm:p-5">
@@ -25,9 +26,9 @@ export function MyPerformance() {
           <p className="flex items-center gap-1.5 text-sm font-semibold text-ink"><Award className="h-4 w-4 text-brand" aria-hidden />My performance · {data.period.label}</p>
           <p className="text-sm text-ink-muted">Rank <b className="text-lg text-ink" data-my-rank>{r.rank}</b> of {data.of} <RankMove move={r.move} /></p>
         </div>
-        <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-5 lg:grid-cols-10">
+        <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-5 lg:grid-cols-7 xl:grid-cols-[repeat(13,minmax(0,1fr))]">
           {stats.map(([k, v]) => (
-            <div key={k} className="min-w-0"><dt className="truncate text-[11px] text-ink-faint">{k}</dt><dd className={k === "Total Visit Done" ? "text-sm font-extrabold tabular-nums text-ink" : "text-sm font-semibold tabular-nums text-ink"} data-stat={k}>{v}</dd></div>
+            <div key={k} className="min-w-0"><dt className="truncate text-[11px] text-ink-faint">{k}</dt><dd className={k === "Total Visits" ? "text-sm font-extrabold tabular-nums text-ink" : "text-sm font-semibold tabular-nums text-ink"} data-stat={k}>{v}</dd></div>
           ))}
         </dl>
       </section>

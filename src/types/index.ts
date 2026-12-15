@@ -524,12 +524,17 @@ export interface ClosureList { canEdit: boolean; rows: Closure[]; owners: { id: 
 // Performance (supabase/performance.sql): fortnights 1-15 and 16-month end.
 export interface PerfPeriod { start: string; end: string; label: string; current?: boolean; to?: string }
 export interface PerfRow {
-  id: string; name: string; leads: number; calls: number;
-  /** Daily Reports: Site Visit Done, Walk In Done and their sum. */ visitDone: number; walkIn: number; totalDone: number;
-  revisits: number; converted: number;
-  visitRate: string; revisitRate: string; closureRate: string;
-  /** Rank this period; prevRank / move (= prevRank - rank, positive = up) against the previous period. */ rank: number; prevRank: number | null; move: number | null;
+  id: string; name: string;
+  /** Daily Reports: Fresh Leads Received. */ newLeads: number;
+  /** Last CRM upload; null = nothing uploaded yet. */ totalLeads: number | null; activeLeads: number | null;
+  /** Hot clients now (Active + Hot). */ hotClients: number; calls: number;
+  /** Daily Reports: Site Visit Done, Walk In Done and their sum. */ siteVisits: number; walkIn: number; totalVisits: number;
+  revisits: number; converted: number; visitRate: string; revisitRate: string; closureRate: string;
+  rank: number; prevRank: number | null; move: number | null;
 }
 export interface PerfAward { key: "closer" | "visits" | "revisits"; title: string; id: string; name: string; value: number }
-export interface PerfReport { period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string }
+export interface PerfReport { period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string; crm: PerfCrm | null }
+export interface PerfCrm { asOf: string; total: number }
+export interface CrmMatch extends PerfCrm { matched: { employeeId: string; name: string; owners: string; leads: number }[]; unmatched: { owner: string; leads: number }[] }
+export interface CrmSettings { inactive: string[]; aliases: { alias: string; employeeId: string }[]; people: { id: string; name: string }[]; last: CrmMatch }
 export interface PerfMine { period: PerfPeriod; of: number; row: Omit<PerfRow, "id" | "name"> }

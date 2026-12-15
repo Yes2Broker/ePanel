@@ -17,23 +17,40 @@ import { DraftForm, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
 import type { PerfAward, PerfReport, PerfRow } from "@/types";
 import { RankMove } from "@/components/performance/rank-move";
+import { CrmSettingsButton, CrmUploadButton, crmWhen } from "@/components/performance/crm-panel";
 
-const COLS = ["Leads", "Calls", "Visit Done", "Walk In Done", "Total Visit Done", "Revisits", "Converted", "Visit Rate %", "Revisit Rate %", "Closure Rate %"] as const;
-const BOLD = 4;   // Total Visit Done
-const cells = (r: PerfRow) => [r.leads, r.calls, r.visitDone, r.walkIn, r.totalDone, r.revisits, r.converted, r.visitRate, r.revisitRate, r.closureRate];
+/** Column headers (two short lines) and values. Total Leads / Active Leads show "–" until a CRM upload. */
+const COLS = [["New", "Leads"], ["Total", "Leads"], ["Active", "Leads"], ["Hot", "Clients"], ["Calls", ""], ["Site", "Visits"], ["Walk", "In"],
+  ["Total", "Visits"], ["Revisits", ""], ["Converted", ""], ["Visit", "%"], ["Revisit", "%"], ["Closure", "%"]] as const;
+const COL_NAMES = COLS.map(([a, b]) => (b ? `${a} ${b}` : a));
+const BOLD = 7;   // Total Visits
+const dash = (n: number | null) => (n == null ? "–" : n);
+const cells = (r: PerfRow) => [r.newLeads, dash(r.totalLeads), dash(r.activeLeads), r.hotClients, r.calls, r.siteVisits, r.walkIn, r.totalVisits,
+  r.revisits, r.converted, r.visitRate, r.revisitRate, r.closureRate];
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const crmLine = (r: PerfReport) => r.crm && `CRM data as of ${crmWhen(r.crm.asOf)} · ${r.crm.total.toLocaleString("en-IN")} leads`;
 
-/** The WhatsApp text: title, period, note (if saved), the three awards (skipped at 0) and the leaderboard. */
+/**
+ * The WhatsApp text: an appreciation message, not the leaderboard. Every visit number is Site Visits
+ * (Visit Done). Lines with a 0 are skipped and nobody with no activity is named.
+ */
 function shareText(r: PerfReport) {
+  const active = r.rows.filter((x) => x.converted + x.siteVisits + x.revisits > 0);   // rows come in rank order
+  const [first, ...rest] = active;
   const award = (key: PerfAward["key"]) => r.awards.find((a) => a.key === key);
-  const closer = award("closer"), visits = award("visits"), rev = award("revisits");
-  const awards = [
-    closer && `Top Closer: ${closer.name} – ${plural(closer.value, "closure", "closures")}`,
-    visits && `Visit Champion: ${visits.name} – ${plural(visits.value, "visit", "visits")} (Total Visit Done)`,
-    rev && `Follow-up Star: ${rev.name} – ${plural(rev.value, "revisit", "revisits")}`,
-  ].filter(Boolean).join("\n");
-  const board = r.rows.map((x) => `${x.rank}. ${x.name} – Conv ${x.converted} · Visits ${x.totalDone} · Revisits ${x.revisits}`).join("\n");
-  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}${r.period.current ? " (so far)" : ""}`, r.note.trim(), awards, `Leaderboard:\n${board}`]
+  const closer = award("closer"), star = award("revisits");
+  const lines: string[] = [];
+  if (first) {
+    const what = [first.siteVisits > 0 && plural(first.siteVisits, "site visit", "site visits"), first.converted > 0 && plural(first.converted, "closure", "closures")]
+      .filter(Boolean).join(", and ");
+    lines.push(`A big shout-out to *${first.name}* for leading the team this fortnight with ${what}. Great work!`);
+  }
+  const top = rest.slice(0, 2).map((x) => `*${x.name}*`);
+  if (top.length) lines.push(`Well done ${top.join(" and ")} for a strong effort in the top 3.`);
+  if (closer && closer.value > 0 && closer.id !== first?.id) lines.push(`Congratulations *${closer.name}* on ${plural(closer.value, "closure", "closures")}!`);
+  if (star && star.value > 0) lines.push(`*${star.name}* – excellent follow-ups with ${plural(star.value, "revisit", "revisits")}.`);
+  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}${r.period.current ? " (so far)" : ""}`, r.note.trim(), lines.join("\n"),
+    "Every visit brings us closer to the next booking. Let's keep the momentum going and make the next fortnight even better. Keep it up, team!"]
     .filter(Boolean).join("\n\n");
 }
 
@@ -48,14 +65,19 @@ export default function PerformancePage() {
   const d = rep.data;
   return (
     <div className="space-y-4 pb-20">
-      <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end."
-        actions={d && <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>} />
+      <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end." />
+      {/* Own row, so the buttons wrap on a phone instead of squeezing the title. */}
+      <div className="flex flex-wrap gap-2">
+        <CrmUploadButton onDone={rep.reload} /><CrmSettingsButton onSaved={rep.reload} />
+        {d && <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>}
+      </div>
       {rep.error ? <ErrorBanner message={rep.error} onRetry={rep.reload} /> : !d ? <Skeleton className="h-64" /> : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={d.period.start} onChange={(v) => setStart(v)} ariaLabel="Period"
               options={d.periods.map((p) => ({ value: p.start, label: p.current ? `Current period so far (${p.label})` : p.label }))} />
             <span className="text-xs text-ink-faint">Compared with {d.previous.label}</span>
+            <span className="text-xs text-ink-faint" data-crm-asof>{crmLine(d) ?? "No CRM report uploaded yet"}</span>
           </div>
           <NoteBox key={d.period.start} report={d} onSaved={rep.reload} />
           <PerfTable rows={d.rows} />
@@ -90,25 +112,42 @@ function NoteBox({ report, onSaved }: { report: PerfReport; onSaved: () => void 
 }
 
 function PerfTable({ rows }: { rows: PerfRow[] }) {
-  if (!rows.length) return <EmptyState icon={Award} title="No active employees" />;
+  if (!rows.length) return <EmptyState icon={Award} title="No active Sales employees" />;
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[900px] text-sm" aria-label="Performance">
-        <thead><tr className="border-b border-surface-border text-xs font-medium uppercase tracking-wide text-ink-faint">
-          <th className="px-3 py-2.5 text-left">#</th><th className="px-3 py-2.5 text-left">Name</th>
-          {COLS.map((c, i) => <th key={c} className={cn("px-3 py-2.5 text-right", i === BOLD && "text-ink")}>{c}</th>)}
-        </tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-b border-surface-border last:border-0" data-emp={r.id}>
-              <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums"><span data-rank>{r.rank}</span> <RankMove move={r.move} /></td>
-              <td className="px-3 py-2.5 font-medium text-ink">{r.name}</td>
-              {cells(r).map((v, i) => <td key={COLS[i]} className={cn("px-3 py-2.5 text-right tabular-nums", i === BOLD && "font-bold text-ink")} data-col={COLS[i]}>{v}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <>
+      {/* Wide screens: the table. Narrow screens: one card per person, so nothing scrolls sideways. */}
+      <Card className="hidden lg:block">
+        <table className="w-full table-fixed text-[13px]" aria-label="Performance">
+          <colgroup><col className="w-12" /><col className="w-36" />{COLS.map((_, i) => <col key={i} />)}</colgroup>
+          <thead><tr className="border-b border-surface-border text-[11px] font-medium uppercase leading-tight tracking-wide text-ink-faint">
+            <th className="px-2 py-2 text-left align-bottom">#</th><th className="px-2 py-2 text-left align-bottom">Name</th>
+            {COLS.map(([a, b], i) => <th key={i} className={cn("px-1.5 py-2 text-right align-bottom", i === BOLD && "text-ink")}>{a}{b && <><br />{b}</>}</th>)}
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-surface-border last:border-0" data-emp={r.id}>
+                <td className="whitespace-nowrap px-2 py-2 font-semibold tabular-nums"><span data-rank>{r.rank}</span> <RankMove move={r.move} /></td>
+                <td className="truncate px-2 py-2 font-medium text-ink" title={r.name}>{r.name}</td>
+                {cells(r).map((v, i) => <td key={i} className={cn("px-1.5 py-2 text-right tabular-nums", i === BOLD && "font-bold text-ink")} data-col={COL_NAMES[i]}>{v}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      <div className="space-y-2 lg:hidden" aria-label="Performance">
+        {rows.map((r) => (
+          <div key={r.id} className="rounded-card border border-surface-border bg-white p-3 shadow-card" data-emp-card={r.id}>
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink"><span className="tabular-nums">#{r.rank}</span><RankMove move={r.move} /><span className="truncate">{r.name}</span></p>
+            <dl className="mt-2 grid grid-cols-4 gap-x-2 gap-y-1.5 sm:grid-cols-7">
+              {cells(r).map((v, i) => (
+                <div key={i} className="min-w-0 text-right"><dt className="truncate text-[10px] text-ink-faint">{COL_NAMES[i]}</dt>
+                  <dd className={cn("text-[13px] tabular-nums", i === BOLD ? "font-bold text-ink" : "font-medium")}>{v}</dd></div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -156,9 +195,9 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
         <SecondaryButton onClick={copy} aria-live="polite">{copied ? <><Check className="h-4 w-4" />Copied</> : <><Copy className="h-4 w-4" />Copy text</>}</SecondaryButton>
         <PrimaryButton onClick={download} disabled={busy}><Download className="h-4 w-4" />{busy ? "Preparing…" : "Download"}</PrimaryButton>
       </div>}>
-      <div className="overflow-x-auto">
+      <FitWidth width={1200}>
         {/* Landscape and large type, so every column and name reads clearly on a phone. */}
-        <div ref={ref} data-share-image className="w-[1200px] space-y-5 bg-white px-8 py-6 text-ink">
+        <div ref={ref} data-share-image className="w-[1200px] space-y-5 bg-white px-7 py-6 text-ink">
           <div className="flex items-center gap-4">
             <LogoIcon size={56} />
             <div>
@@ -167,25 +206,49 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
             </div>
           </div>
           {report.note.trim() && <p className="whitespace-pre-wrap rounded-xl bg-brand-soft px-4 py-3 text-lg text-ink">{report.note}</p>}
-          <table className="w-full overflow-hidden rounded-xl border border-surface-border text-[17px]">
-            <thead><tr className="bg-ink text-white">
-              <th className="px-3 py-3 text-left font-medium">#</th><th className="px-3 py-3 text-left font-medium">Name</th>
-              {["Leads", "Calls", "Visit Done", "Walk In", "Total Visit Done", "Revisits", "Converted", "Visit %", "Revisit %", "Closure %"].map((h, i) =>
-                <th key={h} className={cn("px-2 py-3 text-right", i === BOLD ? "font-bold" : "font-medium")}>{h}</th>)}
+          <table className="w-full overflow-hidden rounded-xl border border-surface-border text-[16px]">
+            <thead><tr className="bg-ink text-[14px] leading-tight text-white">
+              <th className="px-2 py-2.5 text-left align-bottom font-medium">#</th><th className="px-2 py-2.5 text-left align-bottom font-medium">Name</th>
+              {COLS.map(([a, b], i) =>
+                <th key={i} className={cn("px-1.5 py-2.5 text-right align-bottom", i === BOLD ? "font-bold" : "font-medium")}>{a}{b && <><br />{b}</>}</th>)}
             </tr></thead>
             <tbody>
               {report.rows.map((r) => (
                 <tr key={r.id} className="border-t border-surface-border">
-                  <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{r.rank} <RankMove move={r.move} className="text-sm" /></td>
-                  <td className="whitespace-nowrap px-3 py-2.5 font-medium">{r.name}</td>
-                  {cells(r).map((v, i) => <td key={i} className={cn("px-2 py-2.5 text-right tabular-nums", i === BOLD && "font-bold")}>{v}</td>)}
+                  <td className="whitespace-nowrap px-2 py-2 font-semibold">{r.rank} <RankMove move={r.move} className="text-sm" /></td>
+                  <td className="whitespace-nowrap px-2 py-2 font-medium">{r.name}</td>
+                  {cells(r).map((v, i) => <td key={i} className={cn("px-1.5 py-2 text-right tabular-nums", i === BOLD && "font-bold")}>{v}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, then Total Visit Done, then Revisits</p>
+          <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, then Site Visits, then Revisits{report.crm ? ` · ${crmLine(report)}` : ""}</p>
         </div>
-      </div>
+      </FitWidth>
     </Modal>
+  );
+}
+
+/** Shows a fixed-width block scaled down to the space available (no sideways scroll); the image itself keeps its size. */
+function FitWidth({ width, children }: { width: number; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, height: 0 });
+  useEffect(() => {
+    const measure = () => {
+      if (!box.current || !inner.current) return;
+      const scale = Math.min(1, box.current.clientWidth / width);
+      setFit({ scale, height: inner.current.offsetHeight * scale });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (box.current) ro.observe(box.current);
+    if (inner.current) ro.observe(inner.current);
+    return () => ro.disconnect();
+  }, [width]);
+  return (
+    <div ref={box} className="w-full overflow-hidden" style={{ height: fit.height || undefined }}>
+      <div ref={inner} style={{ width, transform: `scale(${fit.scale})`, transformOrigin: "top left" }}>{children}</div>
+    </div>
   );
 }

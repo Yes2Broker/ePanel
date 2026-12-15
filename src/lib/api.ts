@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange,
 } from "@/types";
 
@@ -126,6 +126,10 @@ export const api = {
   performanceReport: (start: string | null) => rpc<PerfReport>("performance_report", { p_start: start }),
   performanceNoteSave: (start: string, note: string) => rpc<void>("performance_note_save", { p_start: start, p_note: note }),
   performanceMine: () => rpc<PerfMine | null>("performance_mine"),
+  /** Admin: replace the CRM summary. Only (owner, status, count) rows, never a lead. */
+  crmUpload: (rows: { owner: string; status: string; count: number }[], total: number) => rpc<CrmMatch>("crm_upload", { p_rows: rows, p_total: total }),
+  crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
+  crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),
   closuresExportAnalytics: (owners: string[] | null) => rpc<{ rows: string[][]; filter: { id: string; label: string }[] }>("closures_export_analytics", { p_owners: owners }),
   /** Admin only: the page's client records for the Analytics "Hot & Warm Clients" sheet. */
   hotLeadsExportAnalytics: (users: string[] | null, statuses?: string[]) => rpc<{ rows: HotClient[]; filter: { id: string; label: string }[] }>("hot_leads_export_analytics", { p_users: users, p_statuses: statuses ?? null }),
