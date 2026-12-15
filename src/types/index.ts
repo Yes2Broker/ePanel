@@ -538,3 +538,11 @@ export interface PerfCrm { asOf: string; total: number }
 export interface CrmMatch extends PerfCrm { matched: { employeeId: string; name: string; owners: string; leads: number }[]; unmatched: { owner: string; leads: number }[] }
 export interface CrmSettings { inactive: string[]; aliases: { alias: string; employeeId: string }[]; people: { id: string; name: string }[]; last: CrmMatch }
 export interface PerfMine { period: PerfPeriod; of: number; row: Omit<PerfRow, "id" | "name"> }
+
+// WhatsApp reports (supabase/whatsapp.sql), Admin only.
+export interface WaSettingsForm {
+  dailyOn: boolean; fortnightOn: boolean; dailyTemplate: string; fortnightTemplate: string;
+  dailyEmployees: string[]; dailyNumbers: string[]; fortnightEmployees: string[]; fortnightNumbers: string[];
+}
+export interface WaLogRow { id: string; at: string; report: "daily" | "fortnight"; date: string; kind: "scheduled" | "test"; recipients: number; status: string; response: string | null; error: string | null }
+export interface WaSettings extends WaSettingsForm { myMobile: boolean; people: { id: string; name: string; hasMobile: boolean }[]; log: WaLogRow[] }

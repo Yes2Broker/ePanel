@@ -11,11 +11,12 @@ import { HotClientsTab } from "@/components/reports/hot-clients";
 import { TeamSummary } from "@/components/reports/team-reports";
 import { ProjectsPanel } from "@/components/reports/projects-panel";
 import { EmailSettings } from "@/components/reports/email-settings";
+import { WhatsAppSettings } from "@/components/reports/whatsapp-settings";
 import { useSession } from "@/context/session-context";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 
-type Tab = "reports" | "summary" | "hot" | "projects" | "email";
+type Tab = "reports" | "summary" | "hot" | "projects" | "email" | "whatsapp";
 
 function ReportsInner() {
   const { user, isManager } = useSession();
@@ -31,7 +32,7 @@ function ReportsInner() {
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
     { value: "projects", label: "Projects" },
-    ...(isAdmin ? [{ value: "email" as Tab, label: "Email" }] : []),
+    ...(isAdmin ? [{ value: "email" as Tab, label: "Email" }, { value: "whatsapp" as Tab, label: "WhatsApp" }] : []),
   ] : canFileAny ? [
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
@@ -49,6 +50,7 @@ function ReportsInner() {
     hot: isManager ? "Everyone's customers expected to close soon." : "Customers you expect to close soon. Changes show in that day's report.",
     projects: "Sole selling projects.",
     email: "Who gets the daily report email, and when.",
+    whatsapp: "The daily and fortnight reports on WhatsApp, after the 10 PM email.",
   }[tab];
 
   return (
@@ -71,6 +73,7 @@ function ReportsInner() {
       {tab === "hot" && <HotClientsTab isManager={isManager} />}
       {tab === "projects" && isManager && <ProjectsPanel />}
       {tab === "email" && isAdmin && <EmailSettings />}
+      {tab === "whatsapp" && isAdmin && <WhatsAppSettings />}
       {openId && <ReportSummaryById reportId={openId} onClose={() => router.replace(`${pathname}${requested ? `?tab=${requested}` : ""}`)} />}
     </div>
   );

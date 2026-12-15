@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { EmailPayload, sendReportEmails } from "@/lib/report-email";
 import { sendPendingPushes } from "@/lib/push-server";
+import { runScheduled } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,14 @@ async function handle(req: NextRequest) {
   } catch (err) {
     push = { error: err instanceof Error ? err.message : "Push failed" };
   }
-  return NextResponse.json({ email, push }, { status: failed ? 500 : 200 });
+  // Right after the email: the WhatsApp daily report (once a day; the database decides).
+  let whatsapp: unknown;
+  try {
+    whatsapp = await runScheduled("daily", secret);
+  } catch (err) {
+    whatsapp = { error: err instanceof Error ? err.message : "WhatsApp failed" };
+  }
+  return NextResponse.json({ email, push, whatsapp }, { status: failed ? 500 : 200 });
 }
 
 export const GET = handle;

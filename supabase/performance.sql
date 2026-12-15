@@ -226,16 +226,15 @@ language sql stable set search_path = public as $$
 $$;
 
 -- The full report for one period (Admin). p_start: any day of the period; null = the latest finished one.
-create or replace function public.performance_report(p_token text, p_start date) returns jsonb
-language plpgsql stable security definer set search_path = public, private as $$
+-- The report itself (no access check): used by performance_report (Admin) and the WhatsApp job (whatsapp.sql).
+create or replace function private.perf_report(p_start date) returns jsonb
+language plpgsql stable set search_path = public, private as $$
 declare
-  me employees := private.session_employee(p_token);
   v_today date := private.today();
   v_cur date := private.perf_start(private.today());
   v_start date; v_end date; v_to date; v_pstart date; v_pend date;
   v_crm boolean := exists (select 1 from crm_snapshot where id = 1);
 begin
-  if me.role <> 'Admin' then raise exception 'Only Admin can see the Performance report.' using errcode = '42501'; end if;
   v_start := coalesce(private.perf_start(p_start), private.perf_start(v_cur - 1));
   if v_start > v_cur then v_start := v_cur; end if;
   v_end := private.perf_end(v_start);
@@ -274,6 +273,15 @@ begin
                           from j where revisits > 0 order by revisits desc, rnk, name limit 1)
         ) a where a.x is not null),
       'note', coalesce((select note from performance_notes where period_start = v_start), '')));
+end $$;
+
+create or replace function public.performance_report(p_token text, p_start date) returns jsonb
+language plpgsql stable security definer set search_path = public, private as $$
+declare
+  me employees := private.session_employee(p_token);
+begin
+  if me.role <> 'Admin' then raise exception 'Only Admin can see the Performance report.' using errcode = '42501'; end if;
+  return private.perf_report(p_start);
 end $$;
 
 -- Admin: the appreciation note for a period (shown on the page, in the image and the copy text).
