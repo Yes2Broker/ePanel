@@ -17,16 +17,10 @@ import { DraftForm, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
 import type { PerfAward, PerfReport, PerfRow } from "@/types";
 import { RankMove } from "@/components/performance/rank-move";
+import { PERF_BOLD, PERF_COLS, PERF_COL_NAMES, perfCells, perfTotal } from "@/lib/perf-table";
 import { CrmSettingsButton, CrmUploadButton, crmWhen } from "@/components/performance/crm-panel";
 
-/** Column headers (two short lines) and values. Total Leads / Active Leads show "–" until a CRM upload. */
-const COLS = [["New", "Leads"], ["Total", "Leads"], ["Active", "Leads"], ["Hot", "Clients"], ["Calls", ""], ["Site", "Visits"], ["Walk", "In"],
-  ["Total", "Visits"], ["Revisits", ""], ["Converted", ""], ["Visit", "%"], ["Revisit", "%"], ["Closure", "%"]] as const;
-const COL_NAMES = COLS.map(([a, b]) => (b ? `${a} ${b}` : a));
-const BOLD = 7;   // Total Visits
-const dash = (n: number | null) => (n == null ? "–" : n);
-const cells = (r: PerfRow) => [r.newLeads, dash(r.totalLeads), dash(r.activeLeads), r.hotClients, r.calls, r.siteVisits, r.walkIn, r.totalVisits,
-  r.revisits, r.converted, r.visitRate, r.revisitRate, r.closureRate];
+const COLS = PERF_COLS, COL_NAMES = PERF_COL_NAMES, BOLD = PERF_BOLD, cells = perfCells;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const crmLine = (r: PerfReport) => r.crm && `CRM data as of ${crmWhen(r.crm.asOf)} · ${r.crm.total.toLocaleString("en-IN")} leads`;
 
@@ -132,6 +126,10 @@ function PerfTable({ rows }: { rows: PerfRow[] }) {
                 {cells(r).map((v, i) => <td key={i} className={cn("px-1.5 py-2 text-right tabular-nums", i === BOLD && "font-bold text-ink")} data-col={COL_NAMES[i]}>{v}</td>)}
               </tr>
             ))}
+            <tr className="border-t-2 border-surface-border bg-surface font-bold text-ink" data-total>
+              <td className="px-2 py-2" /><td className="px-2 py-2">Total</td>
+              {cells(perfTotal(rows)).map((v, i) => <td key={i} className="px-1.5 py-2 text-right tabular-nums" data-col={COL_NAMES[i]}>{v}</td>)}
+            </tr>
           </tbody>
         </table>
       </Card>
@@ -147,6 +145,15 @@ function PerfTable({ rows }: { rows: PerfRow[] }) {
             </dl>
           </div>
         ))}
+        <div className="rounded-card border border-surface-border bg-surface p-3 shadow-card" data-total-card>
+          <p className="text-sm font-bold text-ink">Team total</p>
+          <dl className="mt-2 grid grid-cols-4 gap-x-2 gap-y-1.5 sm:grid-cols-7">
+            {cells(perfTotal(rows)).map((v, i) => (
+              <div key={i} className="min-w-0 text-right"><dt className="truncate text-[10px] text-ink-faint">{COL_NAMES[i]}</dt>
+                <dd className="text-[13px] font-bold tabular-nums text-ink">{v}</dd></div>
+            ))}
+          </dl>
+        </div>
       </div>
     </>
   );
@@ -221,6 +228,12 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
                   {cells(r).map((v, i) => <td key={i} className={cn("px-1.5 py-2 text-right tabular-nums", i === BOLD && "font-bold")}>{v}</td>)}
                 </tr>
               ))}
+              {report.rows.length > 0 && (
+                <tr className="border-t-2 border-surface-border bg-surface font-bold" data-total>
+                  <td className="px-2 py-2" /><td className="whitespace-nowrap px-2 py-2">Total</td>
+                  {cells(perfTotal(report.rows)).map((v, i) => <td key={i} className="px-1.5 py-2 text-right tabular-nums">{v}</td>)}
+                </tr>
+              )}
             </tbody>
           </table>
           <p className="text-center text-sm text-ink-faint">Yes2Broker · Rank: Converted, then Site Visits, then Revisits{report.crm ? ` · ${crmLine(report)}` : ""}</p>
