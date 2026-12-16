@@ -60,7 +60,7 @@ export function TravelAllowance() {
                   <tr key={r.id} className="border-b border-surface-border last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{dayLabel(r.date)}</td>
                     {d.admin && <td className="px-3 py-2.5">{r.employee}</td>}
-                    <td className="px-3 py-2.5 text-ink">{r.customer}</td>
+                    <td className="px-3 py-2.5 text-ink">{r.customer}{r.doneBy && r.doneBy !== r.employee && <span className="block text-xs text-ink-faint" data-visit-by>Visit by {r.doneBy}</span>}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{r.projects.join(", ")}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{Number(r.km)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-ink-muted">{rupees(Number(r.rate))}</td>
@@ -77,6 +77,7 @@ export function TravelAllowance() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="break-words font-medium text-ink">{r.customer}</p>
+                    {r.doneBy && r.doneBy !== r.employee && <p className="text-xs text-ink-faint">Visit by {r.doneBy}</p>}
                     <p className="text-xs text-ink-faint">{dayLabel(r.date)}{d.admin ? ` · ${r.employee}` : ""}</p>
                   </div>
                   <p className="shrink-0 font-semibold tabular-nums text-ink">{rupees(Number(r.amount))}</p>

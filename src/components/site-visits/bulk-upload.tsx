@@ -22,6 +22,7 @@ const COLS: Record<string, string[]> = {
   projects: ["visitedproject", "visitedprojects", "project", "projects"], source: ["source", "leadsource"], type: ["visittype", "type"],
   remarks: ["remarks", "remark", "notes", "comment", "comments"], group: ["group", "groupname", "team"],
   km: ["kilometres", "kilometers", "kilometre", "kilometer", "km", "kms"],
+  travelled: ["travelled by", "traveled by", "travelled_by", "traveled_by", "travelledby", "travelled"],
 };
 
 type Status = "ok" | "fixed" | "error";
@@ -105,13 +106,22 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       else if (!byName) fail("Visit done by missing");
       else if (!member && group) fail(`"${byName}" is not a member of ${group.name}`);
       else if (member && member.name !== byName) fix(`"${byName}" matched to ${member.name}`);
-      // Kilometres: required (0.1 to 500) in groups with "Kilometre input"; ignored elsewhere.
+      // Kilometres: required (0 to 500; 0 is fine, blank is not) in groups with "Kilometre input"; ignored elsewhere.
       const rawKm = String(get("km")).trim();
       let km = "";
+      let travelledById: string | null = null;
       if (group?.kmEnabled) {
         const prob = kmProblem(rawKm);
         if (prob) fail(rawKm ? `Bad kilometres "${rawKm}"` : "Kilometres missing");
         else km = rawKm;
+        // Travelled by (optional): an employee by name; blank = Visit done by.
+        const rawTb = String(get("travelled")).trim().replace(/\s+/g, " ");
+        if (rawTb) {
+          const people = group.travellers?.length ? group.travellers : group.members;
+          const t = people.find((p) => k(p.name) === k(rawTb)) ?? (() => { const f = people.filter((p) => k(p.name.split(" ")[0]) === k(rawTb)); return f.length === 1 ? f[0] : undefined; })();
+          if (!t) fail(`Travelled by "${rawTb}" is not an employee`);
+          else { travelledById = t.id; if (t.name !== rawTb) fix(`Travelled by "${rawTb}" matched to ${t.name}`); }
+        }
       }
       // Location
       const rawLoc = String(get("locality")).trim();
@@ -161,7 +171,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
       return {
         n: i + 2, raw, notes, missing, dup: false, group, status: err ? "error" : fixed ? "fixed" : "ok",
         row: { date: date ?? "", doneById: member?.id ?? null, doneByName: "", customer, mobile: mobile ?? rawMob,
-          locationId, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim(), km },
+          locationId, projectIds, sourceId: src?.id ?? null, typeId: typ?.id ?? null, remarks: String(get("remarks")).trim(), km, travelledById },
       };
     });
     // Repeats: already saved (same date, mobile, a project in common) or twice in this file. Blank type -> Revisit when seen before.
@@ -246,7 +256,7 @@ export function BulkUpload({ meta, groupId: forGroup, onSaved }: { meta: SvMeta;
                 className={cn("rounded-xl border px-3 py-2 text-sm", r.status === "error" ? "border-status-danger/40 bg-status-dangerBg" : r.status === "fixed" ? "border-status-warning/40 bg-status-warningBg" : "border-status-success/30 bg-status-successBg", r.dup && skipDup && "opacity-60")}>
                 <p className="break-words font-medium text-ink">
                   Row {r.n}: {r.row.customer || "(no name)"} · {r.row.mobile || "(no mobile)"} · {r.row.date ? dayLabel(r.row.date) : "(no date)"}
-                  {r.row.km && <span className="font-normal text-ink-muted"> · {r.row.km} km</span>}
+                  {r.row.km && <span className="font-normal text-ink-muted"> · {r.row.km} km{r.row.travelledById && r.row.travelledById !== r.row.doneById ? ` · travelled by ${(r.group?.travellers ?? []).find((t) => t.id === r.row.travelledById)?.name ?? ""}` : ""}</span>}
                   {r.row.typeId && <span className="font-normal text-ink-muted"> · {typeNames[r.row.typeId] ?? ""}</span>}
                   {r.group && meta.manager && <span className="font-normal text-ink-muted"> · {r.group.name}</span>}
                 </p>

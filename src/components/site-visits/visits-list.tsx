@@ -62,7 +62,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(shown.map((v) => ({
       Date: v.date, Group: v.group, "Done by": v.doneBy, Customer: v.customer, Mobile: v.mobile, // already masked by the server when not visible
-      Location: v.locality, "Project(s)": v.projects.join(", "), Source: v.source, Type: v.type, Km: v.km ?? "", "Amount (Rs)": v.amount ?? "", Remarks: v.remarks,
+      Location: v.locality, "Project(s)": v.projects.join(", "), Source: v.source, Type: v.type, Km: v.km ?? "", "Travelled by": v.km != null ? v.travelledBy ?? "" : "", "Amount (Rs)": v.amount ?? "", Remarks: v.remarks,
     }))), "Site Visits");
     XLSX.writeFile(wb, `Y2B_Site_Visits_${todayISO()}.xlsx`);
   };
@@ -115,7 +115,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                     <td className="px-3 py-2.5 text-ink-muted">{v.projects.map((p, i) => <span key={p}>{i > 0 && ", "}{p}{old(v, p) && <NotInLists />}</span>)}</td>
                     <td className="px-3 py-2.5 text-ink-muted">{v.source}{old(v, v.source) && <NotInLists />}</td>
                     <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", chip(v))}>{v.type}</span>{old(v, v.type) && <NotInLists />}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-muted" data-km>{v.km ?? ""}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-muted" data-km>{v.km ?? ""}{v.km != null && v.travelledById && v.travelledById !== v.doneById && <span className="block text-xs text-ink-faint" data-travelled>by {v.travelledBy}</span>}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink" data-amount>{v.amount != null ? rupees(v.amount) : ""}</td>
                     <td className="max-w-[14rem] px-3 py-2.5 text-ink-muted">{v.remarks}</td>
                     <td className="whitespace-nowrap px-2 py-1.5"><Actions v={v} onEdit={setEditing} onDelete={setDeleting} /></td>
@@ -141,7 +141,7 @@ export function VisitsList({ meta, visits, loading, error, reload }: { meta: SvM
                   {v.source && <span className="rounded-full bg-surface px-2 py-0.5 text-ink-muted">{v.source}</span>}
                 </div>
                 {(v.projects.length > 0 || v.locality) && <p className="mt-1.5 break-words text-sm text-ink-muted">{[v.projects.join(", "), v.locality].filter(Boolean).join(" · ")}</p>}
-                {v.km != null && <p className="mt-1 text-sm tabular-nums text-ink-muted">{v.km} km{v.amount != null ? ` · ${rupees(v.amount)}` : ""}</p>}
+                {v.km != null && <p className="mt-1 text-sm tabular-nums text-ink-muted">{v.km} km{v.amount != null ? ` · ${rupees(v.amount)}` : ""}{v.travelledById && v.travelledById !== v.doneById ? ` · travelled by ${v.travelledBy}` : ""}</p>}
                 {v.remarks && <p className="mt-1 break-words text-xs text-ink-faint">{v.remarks}</p>}
               </Card></li>
             ))}
@@ -202,6 +202,7 @@ function EditModal({ meta, visit, onClose, onSaved }: { meta: SvMeta; visit: SvV
   const [d, setD] = useState<Draft>({
     key: visit.id, id: visit.id, date: visit.date, doneById: visit.doneById, doneByName: visit.doneById ? "" : visit.doneBy, other: !visit.doneById,
     customer: visit.customer, mobile: visit.mobile, locationId: visit.locationId, projectIds: visit.projectIds, sourceId: visit.sourceId, typeId: visit.typeId, km: visit.km != null ? String(visit.km) : "",
+    travelledById: visit.travelledById && visit.travelledById !== visit.doneById ? visit.travelledById : null,
     remarks: visit.remarks, typeTouched: true, legacy: visit.notInLists, imported: visit.imported,
   });
   // Drafts: kept until saved, Clear, or Ctrl+Shift+R.

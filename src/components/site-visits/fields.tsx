@@ -104,12 +104,12 @@ export function cleanRowForGroup(d: Draft, meta: SvMeta, o: ListOptions | null, 
     locAuto = !!locationId;
   }
   // Kilometres belong to the group (km groups only): cleared on every switch.
-  return { ...d, doneById, doneByName: "", other: false, byAuto: false, projectIds, projAuto: [], locationId, locAuto, km: "" };
+  return { ...d, doneById, doneByName: "", other: false, byAuto: false, projectIds, projAuto: [], locationId, locAuto, km: "", travelledById: null };
 }
 export const typeIdOf = (o: ListOptions | null, role: string) => o?.visit_type.find((t) => t.role === role)?.id ?? null;
 export const blankDraft = (date: string, o: ListOptions | null): Draft => ({
   key: Math.random().toString(36).slice(2), date, doneById: null, doneByName: "", customer: "", mobile: "",
-  locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "", km: "",
+  locationId: null, projectIds: [], sourceId: null, typeId: typeIdOf(o, "first"), remarks: "", km: "", travelledById: null,
 });
 
 /** The group's projects (every active one when the group has "all projects"; also when it has none yet).
@@ -184,7 +184,16 @@ export function VisitFields({ d, group, onChange, onRemove, lists, projects, not
             {!!d.km && kmProblem(d.km) && <p className="mt-1 text-xs text-status-danger">{kmProblem(d.km)}</p>}
           </L>
         )}
-        <div className={cn("sm:col-span-2", group.kmEnabled ? "lg:col-span-3" : "lg:col-span-4")}><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
+        {group.kmEnabled && (
+          <L t="Travelled by">
+            {/* Gets the km and travel allowance; the visit still counts for "Visit done by". Follows it until changed. */}
+            <Select variant="field" value={d.travelledById ?? d.doneById ?? ""} ariaLabel={label("Travelled by")} placeholder="Same as Visit done by" className="w-full" autoSingle={false}
+              options={[...(group.travellers?.length ? group.travellers : group.members).map((m) => ({ value: m.id, label: m.name })),
+                ...(d.travelledById && !(group.travellers ?? group.members).some((m) => m.id === d.travelledById) ? [{ value: d.travelledById, label: "Others" }] : [])]}
+              onChange={(v) => onChange({ travelledById: v && v !== d.doneById ? v : null })} />
+          </L>
+        )}
+        <div className={cn("sm:col-span-2", group.kmEnabled ? "lg:col-span-2" : "lg:col-span-4")}><L t="Remarks (optional)"><input value={d.remarks} onChange={(e) => onChange({ remarks: e.target.value })} aria-label={label("Remarks")} className={inputCls} /></L></div>
       </div>
       <p className="text-xs text-ink-faint">{NOT_IN_LIST_NOTE}</p>
       {!!d.legacy?.length && <p className="text-xs text-ink-muted">Old values kept: {d.legacy.join(", ")}<NotInLists /></p>}
@@ -201,16 +210,17 @@ function L({ t, children }: { t: string; children: React.ReactNode }) {
 export const toInput = (d: Draft): SvRowInput => ({
   id: d.id, date: d.date, doneById: d.doneById, doneByName: d.doneById ? "" : d.doneByName.trim(), customer: d.customer.trim(),
   mobile: cleanMobile(d.mobile) ?? d.mobile, locationId: d.locationId, projectIds: d.projectIds, sourceId: d.sourceId, typeId: d.typeId, remarks: d.remarks.trim(), km: (d.km ?? "").trim(),
+  travelledById: d.travelledById ?? d.doneById,
 });
 
 /** What's missing on a row, or null. */
-/** Kilometres: a number from 0.1 to 500 (one decimal is kept). null = fine. */
+/** Kilometres: a number from 0 to 500 (0 is fine, empty is not; one decimal is kept). null = fine. */
 export function kmProblem(km: string | null | undefined): string | null {
   const t = (km ?? "").trim();
   if (!t) return "Enter the kilometres.";
   const n = Number(t);
   if (!/^\d+(\.\d+)?$/.test(t) || !Number.isFinite(n)) return "Kilometres must be a number.";
-  if (n < 0.1 || n > 500) return "Kilometres must be from 0.1 to 500.";
+  if (n < 0 || n > 500) return "Kilometres must be from 0 to 500.";
   return null;
 }
 
