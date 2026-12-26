@@ -559,7 +559,7 @@ export interface CplSubscription {
   status: "Upcoming" | "Active" | "Expired"; leads: number; cpl: number | null;
 }
 export interface CplProject {
-  id: string; name: string; subscriptionId: string; sourceId: string; platform: string; activationDate: string; terminationDate: string;
+  id: string; name: string; subscriptionId: string; sourceId: string; platform: string; activationDate: string; terminationDate: string; fixedEnd: boolean;
   cost: number; status: "Upcoming" | "Active" | "Ended"; leads: number; cpl: number | null;
   /** Leads per creation date (yyyy-mm-dd) inside its dates; undated = rows with no date (counted always). */ byDate: Record<string, number>; undated: number;
 }

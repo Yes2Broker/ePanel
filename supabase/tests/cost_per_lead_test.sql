@@ -122,7 +122,15 @@ begin
   if (select (v ->> 'leads')::int from jsonb_array_elements(r -> 'projects') v where v ->> 'id' = pr::text) <> 3 then fails := fails || ' repeat-newest'; end if;
   if (select sum((v ->> 'leads')::int) from jsonb_array_elements(r -> 'projects') v where v ->> 'name' = 'Imp One') <> 5 then fails := fails || ' repeat-once'; end if;
 
-  -- 10. Someone without the switch can't change anything.
+  -- 10. Typed end date: kept (even past the subscription rule), and a subscription edit leaves it alone.
+  update cpl_subscriptions set projects_in_package = 10 where source_id = p3;
+  pr := public.cpl_project_save(tok, null, 'Fixed End', (select id from cpl_subscriptions where source_id = p3), d + 1, d + 3);
+  if (select termination_date from cpl_projects where id = pr) <> d + 3 or not (select fixed_end from cpl_projects where id = pr) then fails := fails || ' fixed-end'; end if;
+  begin perform public.cpl_project_save(tok, null, 'Bad End', (select id from cpl_subscriptions where source_id = p3), d + 5, d + 4); fails := fails || ' end-before'; exception when others then null; end;
+  perform public.cpl_import(tok, 'projects', jsonb_build_array(jsonb_build_object('project', 'Imp End', 'platform', 'Zz Empty Portal', 'activationDate', (d + 1)::text, 'terminationDate', (d + 6)::text)));
+  if (select termination_date from cpl_projects where name = 'Imp End') <> d + 6 then fails := fails || ' import-end'; end if;
+
+  -- 11. Someone without the switch can't change anything.
   delete from employee_permissions where employee_id = 'TST982' and module = 'cpl';
   begin perform public.cpl_project_delete(tok_emp, pr2); fails := fails || ' emp-after-off'; exception when insufficient_privilege then null; end;
 

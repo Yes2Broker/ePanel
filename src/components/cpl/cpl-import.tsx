@@ -24,17 +24,18 @@ const FIELDS: Record<Kind, { field: string; head: string; also: string[]; requir
   projects: [
     { field: "project", head: "Project", also: ["project name", "name"], required: true },
     { field: "platform", head: "Platform", also: ["source", "source name"], required: true },
-    { field: "activationDate", head: "Activation date", also: ["activation"] },
+    { field: "activationDate", head: "Activation date", also: ["activation", "start date", "start"] },
+    { field: "terminationDate", head: "End date", also: ["termination date", "termination", "end"] },
     { field: "subscriptionDate", head: "Subscription start", also: ["subscription activation date", "subscription date"] },
   ],
 };
 const SAMPLE: Record<Kind, string> = {
   subscriptions: "Platform,Subscription cost,Projects in package,Project validity (days),Activation date,Validity (months)\nHousing,160500,60,30,08-12-2026,6\n99 Acres,90000,20,30,01-01-2027,12\n",
-  projects: "Project,Platform,Activation date,Subscription start\nTilak Prime,Housing,08-12-2026,\nDev Pinnacle,Housing,08-12-2026,\n",
+  projects: "Project,Platform,Activation date,End date,Subscription start\nTilak Prime,Housing,08-12-2026,,\nDev Pinnacle,Housing,08-12-2026,20-12-2026,\n",
 };
 const NOTE: Record<Kind, string> = {
   subscriptions: "Platform = a Source in Lists. Dates as DD-MM-YYYY.",
-  projects: "Project as written in the CRM; Platform = a Source in Lists. Activation date empty = today. Subscription start only when the platform has two subscriptions running on that date.",
+  projects: "Project as written in the CRM; Platform = a Source in Lists. Activation date empty = today. End date empty = the subscription's project validity. Subscription start only when the platform has two subscriptions running on that date.",
 };
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const pad = (n: number) => String(n).padStart(2, "0");

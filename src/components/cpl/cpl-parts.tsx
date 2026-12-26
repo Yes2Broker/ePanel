@@ -88,15 +88,16 @@ export function SubscriptionForm({ sub, data, onClose, onSaved }: { sub: CplSubs
 
 export function ProjectForm({ project, data, onClose, onSaved }: { project: CplProject | null; data: CplData; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const fresh = () => ({ name: project?.name ?? "", subscriptionId: project?.subscriptionId ?? "", activation: project?.activationDate ?? data.today });
+  const fresh = () => ({ name: project?.name ?? "", subscriptionId: project?.subscriptionId ?? "", activation: project?.activationDate ?? data.today, end: project?.fixedEnd ? project.terminationDate : "" });
   const [name, setName] = useState(fresh().name);
   const [subscriptionId, setSubscriptionId] = useState(fresh().subscriptionId);
   const [activation, setActivation] = useState(fresh().activation);
+  const [end, setEnd] = useState(fresh().end);   // empty = the subscription rule
   const [saving, setSaving] = useState(false);
   const draft = useDraftFields(`cpl-project:${project?.id ?? "new"}`,
-    { name: [name, setName], subscriptionId: [subscriptionId, setSubscriptionId], activation: [activation, setActivation] }, { fresh });
-  // Subscriptions that still run and have a free place (plus this project's own).
-  const subs = data.subscriptions.filter((s) => s.id === project?.subscriptionId || (s.status !== "Expired" && s.used < s.projects));
+    { name: [name, setName], subscriptionId: [subscriptionId, setSubscriptionId], activation: [activation, setActivation], end: [end, setEnd] }, { fresh });
+  // Subscriptions with a free place (plus this project's own); expired ones too, for past listings.
+  const subs = data.subscriptions.filter((s) => s.id === project?.subscriptionId || s.used < s.projects);
   const sub = data.subscriptions.find((s) => s.id === subscriptionId);
   // Picking a subscription: keep the date if it fits, else its first day.
   const pickSub = (id: string) => {
@@ -111,8 +112,9 @@ export function ProjectForm({ project, data, onClose, onSaved }: { project: CplP
     if (!sub) return toast("Pick the subscription.", "error");
     if (!activation) return toast("Pick the activation date.", "error");
     if (outside) return toast(`The activation date must be within the subscription (${formatDate(sub.activationDate)} to ${formatDate(sub.endDate)}).`, "error");
+    if (end && end < activation) return toast("The end date can't be before the activation date.", "error");
     setSaving(true);
-    try { await api.cplProjectSave(project?.id ?? null, name, sub.id, activation); draft.clear(); toast(project ? "Project saved." : "Project added."); onSaved(); }
+    try { await api.cplProjectSave(project?.id ?? null, name, sub.id, activation, end || null); draft.clear(); toast(project ? "Project saved." : "Project added."); onSaved(); }
     catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   return (
@@ -131,11 +133,14 @@ export function ProjectForm({ project, data, onClose, onSaved }: { project: CplP
         <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Activation date</span>
           <DatePicker variant="field" className="w-full" value={activation} onChange={setActivation} ariaLabel="Activation date" invalid={outside}
             min={sub?.activationDate} max={sub?.endDate} /></div>
+        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">End date (optional)</span>
+          <DatePicker variant="field" className="w-full" value={end} onChange={setEnd} ariaLabel="End date" placeholder="From the subscription" min={activation || undefined} />
+          {end && <button type="button" className="mt-1 text-xs text-ink-muted underline" onClick={() => setEnd("")}>Use the subscription rule</button>}</div>
         <div className="rounded-xl bg-surface px-3.5 py-2.5 text-sm" data-project-dates>
           {!sub ? <p className="text-ink-faint">Pick the subscription: the termination date comes from it.</p>
             : outside ? <p className="text-status-danger">The activation date must be within the subscription ({formatDate(sub.activationDate)} to {formatDate(sub.endDate)}).</p>
-            : <p className="text-ink-muted">Termination date: <span className="font-medium text-ink" data-termination>{activation ? formatDate(projectEnd(sub, activation)) : "–"}</span>
-                <span className="block text-xs text-ink-faint">{sub.validityDays} days from activation, not after the subscription ends.</span></p>}
+            : <p className="text-ink-muted">Termination date: <span className="font-medium text-ink" data-termination>{end ? formatDate(end) : activation ? formatDate(projectEnd(sub, activation)) : "–"}</span>
+                <span className="block text-xs text-ink-faint">{end ? "The end date you picked." : `${sub.validityDays} days from activation, not after the subscription ends.`}</span></p>}
         </div>
       </DraftForm>
     </Modal>

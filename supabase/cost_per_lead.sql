@@ -78,6 +78,8 @@ create table if not exists cpl_projects (
   created_at timestamptz not null default now()
 );
 create index if not exists cpl_projects_sub_idx on cpl_projects (subscription_id);
+-- fixed_end: the end date was typed (or imported), so it doesn't follow the subscription rule.
+alter table cpl_projects add column if not exists fixed_end boolean not null default false;
 
 -- CRM master data, counted: leads per (Source, Project, Created Date). Replaced on every upload.
 create table if not exists cpl_lead_counts (
@@ -229,7 +231,7 @@ begin
                            order by s.activation_date desc, lower(s.platform)) from subs s), '[]'::jsonb),
       'projects', coalesce((select jsonb_agg(jsonb_build_object(
                              'id', p.id, 'name', p.name, 'subscriptionId', p.subscription_id, 'sourceId', p.source_id, 'platform', p.platform,
-                             'activationDate', p.activation_date, 'terminationDate', p.termination_date, 'cost', p.cost,
+                             'activationDate', p.activation_date, 'terminationDate', p.termination_date, 'fixedEnd', p.fixed_end, 'cost', p.cost,
                              'status', case when v_today < p.activation_date then 'Upcoming' when v_today > p.termination_date then 'Ended' else 'Active' end,
                              'leads', p.leads, 'cpl', private.cpl_div(p.cost, p.leads), 'byDate', p.by_date, 'undated', p.undated)
                            order by p.activation_date desc, lower(p.name)) from projs p), '[]'::jsonb),
@@ -291,7 +293,7 @@ begin
   update cpl_projects p set activation_date = greatest(p.activation_date, s.activation_date)
   where p.subscription_id = s.id and p.activation_date < s.activation_date;
   update cpl_projects p set termination_date = greatest(p.activation_date, private.cpl_project_end(s, p.activation_date))
-  where p.subscription_id = s.id;
+  where p.subscription_id = s.id and not p.fixed_end;
   return s.id;
 end $$;
 
@@ -310,7 +312,8 @@ end $$;
 -- date (default today); the termination date comes from the subscription.
 -- ---------------------------------------------------------------------------
 drop function if exists public.cpl_project_save(text, uuid, text, uuid);   -- old version (name + platform)
-create or replace function public.cpl_project_save(p_token text, p_id uuid, p_name text, p_subscription_id uuid, p_activation date) returns uuid
+drop function if exists public.cpl_project_save(text, uuid, text, uuid, date);   -- before the optional end date
+create or replace function public.cpl_project_save(p_token text, p_id uuid, p_name text, p_subscription_id uuid, p_activation date, p_termination date default null) returns uuid
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
   me employees := private.cpl_require(p_token);
@@ -331,16 +334,19 @@ begin
       using errcode = '22023'; end if;
   if (select count(*) from cpl_projects p where p.subscription_id = s.id and p.id is distinct from p_id) >= s.projects_in_package then
     raise exception 'All % projects in this % package are used. Add a new subscription first.', s.projects_in_package, v_platform using errcode = '22023'; end if;
-  v_end := private.cpl_project_end(s, p_activation);
+  -- End date: typed (kept as is, may run past the subscription's end) or the subscription rule.
+  if p_termination is not null and p_termination < p_activation then raise exception 'The end date can''t be before the activation date.' using errcode = '22023'; end if;
+  if p_termination > p_activation + 400 then raise exception 'The end date is more than 400 days after activation.' using errcode = '22023'; end if;
+  v_end := coalesce(p_termination, private.cpl_project_end(s, p_activation));
   -- The same project may be listed again (a renewal, or two places at once): each listing uses a
   -- place in the package; overlapping listings share leads by the rule in cpl_get (newest gets them).
 
   if p_id is not null then
-    update cpl_projects set name = v_name, subscription_id = s.id, activation_date = p_activation, termination_date = v_end where id = p_id;
+    update cpl_projects set name = v_name, subscription_id = s.id, activation_date = p_activation, termination_date = v_end, fixed_end = p_termination is not null where id = p_id;
     return p_id;
   end if;
-  insert into cpl_projects (name, subscription_id, activation_date, termination_date, created_by)
-  values (v_name, s.id, p_activation, v_end, me.id) returning id into v_id;
+  insert into cpl_projects (name, subscription_id, activation_date, termination_date, fixed_end, created_by)
+  values (v_name, s.id, p_activation, v_end, p_termination is not null, me.id) returning id into v_id;
   return v_id;
 end $$;
 
@@ -394,13 +400,14 @@ do $$ begin perform private.cpl_resolve(); end $$;   -- rows uploaded before the
 -- Termination dates follow the rule above (projects saved with the earlier "- 1 day" rule move one day).
 update cpl_projects p set termination_date = greatest(p.activation_date, private.cpl_project_end(s, p.activation_date))
 from cpl_subscriptions s
-where s.id = p.subscription_id and p.termination_date <> greatest(p.activation_date, private.cpl_project_end(s, p.activation_date));
+where s.id = p.subscription_id and not p.fixed_end and p.termination_date <> greatest(p.activation_date, private.cpl_project_end(s, p.activation_date));
 
 -- ---------------------------------------------------------------------------
 -- Bulk import (CSV on the page). All rows or none: any bad row stops the import and every
 -- problem is listed with its row number.
 --   Subscriptions: platform, cost, projects, validityDays, activationDate, validityMonths
---   Projects:      project, platform, activationDate (default today), subscriptionDate (only
+--   Projects:      project, platform, activationDate (default today), terminationDate (optional,
+--                  default = the subscription rule), subscriptionDate (only
 --                  needed when the platform has more than one subscription on that date)
 -- ---------------------------------------------------------------------------
 create or replace function public.cpl_import(p_token text, p_kind text, p_rows jsonb) returns int
@@ -408,7 +415,7 @@ language plpgsql volatile security definer set search_path = public, private as 
 declare
   me employees := private.cpl_require(p_token);
   r jsonb; i int := 0; n int := 0; errs text[] := '{}';
-  v_source uuid; v_sub uuid; v_act date; v_subdate date; v_count int;
+  v_source uuid; v_sub uuid; v_act date; v_subdate date; v_end date; v_count int;
 begin
   if p_kind not in ('subscriptions', 'projects') then raise exception 'Unknown import.' using errcode = '22023'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then raise exception 'The file has no rows.' using errcode = '22023'; end if;
@@ -425,6 +432,7 @@ begin
         begin
           v_act := coalesce(nullif(r ->> 'activationDate', '')::date, private.today());
           v_subdate := nullif(r ->> 'subscriptionDate', '')::date;
+          v_end := nullif(r ->> 'terminationDate', '')::date;
         exception when others then raise exception 'Check the dates.';
         end;
         -- The platform's subscription running on the activation date (or the one starting on subscriptionDate).
@@ -433,7 +441,7 @@ begin
                                                else v_act between x.activation_date and private.cpl_sub_end(x) end);
         if v_count = 0 then raise exception 'No % subscription covers %.', (select name from list_items where id = v_source), to_char(coalesce(v_subdate, v_act), 'DD Mon YYYY'); end if;
         if v_count > 1 then raise exception 'More than one % subscription covers that date: fill "Subscription start".', (select name from list_items where id = v_source); end if;
-        perform public.cpl_project_save(p_token, null, r ->> 'project', v_sub, v_act);
+        perform public.cpl_project_save(p_token, null, r ->> 'project', v_sub, v_act, v_end);
       end if;
       n := n + 1;
     exception when others then
