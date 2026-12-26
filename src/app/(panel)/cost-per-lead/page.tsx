@@ -16,9 +16,11 @@ import { formatDate } from "@/lib/utils";
 import { crmWhen } from "@/components/performance/crm-panel";
 import { CplUploadButton, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
 import { ListingsTable } from "@/components/cpl/listings-table";
+import { ProjectsTable } from "@/components/cpl/projects-table";
+import { CplImportButton } from "@/components/cpl/cpl-import";
 import type { CplProject, CplSubscription } from "@/types";
 
-type Tab = "projects" | "subscriptions";
+type Tab = "listings" | "projects" | "subscriptions";
 const STATUS_CLS: Record<string, string> = {
   Active: "bg-status-successBg text-status-success", Upcoming: "bg-brand/15 text-ink", Expired: "bg-surface text-ink-faint", Ended: "bg-surface text-ink-faint",
 };
@@ -38,7 +40,7 @@ export default function CostPerLeadPage() {
   const allowed = !!permissions?.cpl;
   const toast = useToast();
   const q = useApi(() => (allowed ? api.cplGet() : Promise.resolve(null)), [allowed]);
-  const [tab, setTab] = useState<Tab>("projects");
+  const [tab, setTab] = useState<Tab>("listings");
   const [editSub, setEditSub] = useState<CplSubscription | "new" | null>(null);
   const [editProject, setEditProject] = useState<CplProject | "new" | null>(null);
   const [deleting, setDeleting] = useState<{ kind: "sub" | "project"; id: string; label: string } | null>(null);
@@ -64,8 +66,9 @@ export default function CostPerLeadPage() {
       <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
           <CplUploadButton onDone={q.reload} />
+          <CplImportButton onDone={q.reload} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
-          {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add listing</PrimaryButton>}
+          {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>}
         </div>} />
 
       {q.error ? <ErrorBanner message={q.error} onRetry={q.reload} /> : !d ? <Skeleton className="h-48" /> : <>
@@ -89,7 +92,8 @@ export default function CostPerLeadPage() {
         )}
 
         <Tabs value={tab} onChange={setTab} tabs={[
-          { value: "projects", label: "Listings", count: d.projects.length },
+          { value: "listings", label: "Listings", count: d.projects.length },
+          { value: "projects", label: "Projects", count: d.projects.length },
           { value: "subscriptions", label: "Subscriptions", short: "Subs", count: d.subscriptions.length },
         ]} />
 
@@ -115,9 +119,13 @@ export default function CostPerLeadPage() {
           </Card>
         ))}
 
-        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No listings yet" text="Add a listing: pick the project from the CRM upload, its subscription and the activation date."
-          action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add listing</PrimaryButton>} /> : (
-          <ListingsTable rows={d.projects} onEdit={setEditProject} onDelete={(p) => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })} />
+        {tab === "listings" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No listings yet" text="Add projects under Projects (or Import) to see what each lead costs." /> : (
+          <ListingsTable rows={d.projects} />
+        ))}
+
+        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No projects yet" text="Add a project: pick it from the CRM upload, its subscription and the activation date. Or Import many at once."
+          action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>} /> : (
+          <ProjectsTable rows={d.projects} subs={d.subscriptions} onEdit={setEditProject} onDelete={(p) => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })} />
         ))}
       </>}
 

@@ -88,7 +88,36 @@ begin
   perform public.cpl_subscription_delete(tok, s1);
   if exists (select 1 from cpl_subscriptions where id = s1) then fails := fails || ' delete'; end if;
 
-  -- 7. Someone without the switch can't change anything.
+  -- 7. Bulk import: all rows or none, problems listed by row; projects find their subscription by date.
+  begin
+    perform public.cpl_import(tok, 'subscriptions', jsonb_build_array(
+      jsonb_build_object('platform', 'zz empty portal', 'cost', '6000', 'projects', '3', 'validityDays', '30', 'activationDate', d::text, 'validityMonths', '2'),
+      jsonb_build_object('platform', 'Nope Portal', 'cost', '1', 'projects', '1', 'validityDays', '1', 'activationDate', d::text, 'validityMonths', '1')));
+    fails := fails || ' import-bad-row';
+  exception when sqlstate '22023' then
+    if sqlerrm not like '%Row 3:%Nope Portal%' then fails := fails || ' import-message:' || sqlerrm; end if;
+  end;
+  if exists (select 1 from cpl_subscriptions where source_id = p3) then fails := fails || ' import-not-atomic'; end if;
+  if public.cpl_import(tok, 'subscriptions', jsonb_build_array(
+       jsonb_build_object('platform', 'ZZ Empty Portal', 'cost', '6000', 'projects', '3', 'validityDays', '30', 'activationDate', (d - 1)::text, 'validityMonths', '2'))) <> 1 then fails := fails || ' import-subs'; end if;
+  if public.cpl_import(tok, 'projects', jsonb_build_array(
+       jsonb_build_object('project', 'Imp One', 'platform', 'Zz Empty Portal', 'activationDate', ''),
+       jsonb_build_object('project', 'Imp Two', 'platform', 'Zz Empty Portal', 'activationDate', (d - 1)::text))) <> 2 then fails := fails || ' import-projects'; end if;
+  if not exists (select 1 from cpl_projects p join cpl_subscriptions x on x.id = p.subscription_id where x.source_id = p3 and p.name = 'Imp One' and p.activation_date = d)
+    then fails := fails || ' import-default-date'; end if;
+  begin perform public.cpl_import(tok, 'projects', jsonb_build_array(jsonb_build_object('project', 'Imp Three', 'platform', 'Zz Empty Portal', 'activationDate', (d - 30)::text)));
+        fails := fails || ' import-no-sub'; exception when sqlstate '22023' then null; end;
+
+  -- 8. Leads per creation date for the Listings filter.
+  perform public.cpl_upload(tok, jsonb_build_array(
+    jsonb_build_object('source', 'Zz Empty Portal', 'project', 'Imp One', 'date', d::text, 'count', 2),
+    jsonb_build_object('source', 'Zz Empty Portal', 'project', 'imp one', 'date', (d + 1)::text, 'count', 3),
+    jsonb_build_object('source', 'Zz Empty Portal', 'project', 'Imp One', 'date', (d - 1)::text, 'count', 9)), 14, true);   -- before its activation
+  select v into x from jsonb_array_elements(public.cpl_get(tok) -> 'projects') v where v ->> 'name' = 'Imp One';
+  if (x ->> 'leads')::int <> 5 or (x -> 'byDate' ->> d::text)::int <> 2 or (x -> 'byDate' ->> (d + 1)::text)::int <> 3 or x -> 'byDate' ? (d - 1)::text then
+    fails := fails || ' by-date:' || x::text; end if;
+
+  -- 9. Someone without the switch can't change anything.
   delete from employee_permissions where employee_id = 'TST982' and module = 'cpl';
   begin perform public.cpl_project_delete(tok_emp, pr2); fails := fails || ' emp-after-off'; exception when insufficient_privilege then null; end;
 

@@ -138,6 +138,7 @@ export const api = {
   cplProjectDelete: (id: string) => rpc<void>("cpl_project_delete", { p_id: id }),
   cplUpload: (rows: { source: string; project: string; date: string; count: number }[], total: number, dated: boolean) =>
     rpc<void>("cpl_upload", { p_rows: rows, p_total: total, p_dated: dated }),
+  cplImport: (kind: "subscriptions" | "projects", rows: Record<string, string>[]) => rpc<number>("cpl_import", { p_kind: kind, p_rows: rows }),
   cplAliasSave: (crmName: string, sourceId: string | null) => rpc<void>("cpl_alias_save", { p_crm_name: crmName, p_source_id: sourceId }),
   crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
   crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),

@@ -187,7 +187,12 @@ begin
     projs as (
       select p.*, s.source_id, s.platform, round(s.cost / s.projects_in_package, 2) as cost,
              coalesce((select sum(x.lead_count) from lead_src x where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name)
-                         and (x.lead_date is null or x.lead_date between p.activation_date and p.termination_date)), 0)::int as leads
+                         and (x.lead_date is null or x.lead_date between p.activation_date and p.termination_date)), 0)::int as leads,
+             -- Leads per creation date (inside its dates), for the "lead created" filter on Listings.
+             coalesce((select jsonb_object_agg(z.lead_date, z.n) from (select x.lead_date, sum(x.lead_count)::int as n from lead_src x
+                         where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name) and x.lead_date between p.activation_date and p.termination_date
+                         group by x.lead_date) z), '{}'::jsonb) as by_date,
+             coalesce((select sum(x.lead_count) from lead_src x where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name) and x.lead_date is null), 0)::int as undated
       from cpl_projects p join subs s on s.id = p.subscription_id),
     plat as (
       select l.id, l.name,
@@ -217,7 +222,7 @@ begin
                              'id', p.id, 'name', p.name, 'subscriptionId', p.subscription_id, 'sourceId', p.source_id, 'platform', p.platform,
                              'activationDate', p.activation_date, 'terminationDate', p.termination_date, 'cost', p.cost,
                              'status', case when v_today < p.activation_date then 'Upcoming' when v_today > p.termination_date then 'Ended' else 'Active' end,
-                             'leads', p.leads, 'cpl', private.cpl_div(p.cost, p.leads))
+                             'leads', p.leads, 'cpl', private.cpl_div(p.cost, p.leads), 'byDate', p.by_date, 'undated', p.undated)
                            order by p.activation_date desc, lower(p.name)) from projs p), '[]'::jsonb),
       -- Every project name in the CRM upload (the Name dropdown when adding a project).
       'crmProjects', coalesce((select jsonb_agg(k.name order by lower(k.name)) from (
@@ -384,6 +389,57 @@ update cpl_projects p set termination_date = greatest(p.activation_date, private
 from cpl_subscriptions s
 where s.id = p.subscription_id and p.termination_date <> greatest(p.activation_date, private.cpl_project_end(s, p.activation_date));
 
+-- ---------------------------------------------------------------------------
+-- Bulk import (CSV on the page). All rows or none: any bad row stops the import and every
+-- problem is listed with its row number.
+--   Subscriptions: platform, cost, projects, validityDays, activationDate, validityMonths
+--   Projects:      project, platform, activationDate (default today), subscriptionDate (only
+--                  needed when the platform has more than one subscription on that date)
+-- ---------------------------------------------------------------------------
+create or replace function public.cpl_import(p_token text, p_kind text, p_rows jsonb) returns int
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.cpl_require(p_token);
+  r jsonb; i int := 0; n int := 0; errs text[] := '{}';
+  v_source uuid; v_sub uuid; v_act date; v_subdate date; v_count int;
+begin
+  if p_kind not in ('subscriptions', 'projects') then raise exception 'Unknown import.' using errcode = '22023'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then raise exception 'The file has no rows.' using errcode = '22023'; end if;
+  if jsonb_array_length(p_rows) > 2000 then raise exception 'Import at most 2000 rows at a time.' using errcode = '22023'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    i := i + 1;
+    begin
+      v_source := private.cpl_source_of(r ->> 'platform');
+      if v_source is null then raise exception 'Platform "%" isn''t a Source in Lists.', coalesce(r ->> 'platform', ''); end if;
+      if p_kind = 'subscriptions' then
+        perform public.cpl_subscription_save(p_token, null, jsonb_build_object('sourceId', v_source, 'cost', r ->> 'cost', 'projects', r ->> 'projects',
+          'validityDays', r ->> 'validityDays', 'activationDate', r ->> 'activationDate', 'validityMonths', r ->> 'validityMonths'));
+      else
+        begin
+          v_act := coalesce(nullif(r ->> 'activationDate', '')::date, private.today());
+          v_subdate := nullif(r ->> 'subscriptionDate', '')::date;
+        exception when others then raise exception 'Check the dates.';
+        end;
+        -- The platform's subscription running on the activation date (or the one starting on subscriptionDate).
+        select count(*), (array_agg(x.id order by x.activation_date desc))[1] into v_count, v_sub from cpl_subscriptions x
+        where x.source_id = v_source and (case when v_subdate is not null then x.activation_date = v_subdate
+                                               else v_act between x.activation_date and private.cpl_sub_end(x) end);
+        if v_count = 0 then raise exception 'No % subscription covers %.', (select name from list_items where id = v_source), to_char(coalesce(v_subdate, v_act), 'DD Mon YYYY'); end if;
+        if v_count > 1 then raise exception 'More than one % subscription covers that date: fill "Subscription start".', (select name from list_items where id = v_source); end if;
+        perform public.cpl_project_save(p_token, null, r ->> 'project', v_sub, v_act);
+      end if;
+      n := n + 1;
+    exception when others then
+      errs := errs || format('Row %s: %s', i + 1, sqlerrm);   -- +1: the header is row 1
+    end;
+  end loop;
+  if array_length(errs, 1) > 0 then
+    raise exception '%', array_to_string(errs[1:20], E'\n') || case when array_length(errs, 1) > 20 then format(E'\n…and %s more', array_length(errs, 1) - 20) else '' end
+      using errcode = '22023';
+  end if;
+  return n;
+end $$;
+
 revoke execute on all functions in schema private from public, anon, authenticated;
 do $$
 declare
@@ -392,7 +448,7 @@ begin
   for f in
     select p.oid::regprocedure as sig
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('cpl_get','cpl_subscription_save','cpl_subscription_delete','cpl_project_save','cpl_project_delete','cpl_upload','cpl_alias_save')
+    where n.nspname = 'public' and p.proname in ('cpl_get','cpl_subscription_save','cpl_subscription_delete','cpl_project_save','cpl_project_delete','cpl_upload','cpl_alias_save','cpl_import')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

@@ -561,6 +561,7 @@ export interface CplSubscription {
 export interface CplProject {
   id: string; name: string; subscriptionId: string; sourceId: string; platform: string; activationDate: string; terminationDate: string;
   cost: number; status: "Upcoming" | "Active" | "Ended"; leads: number; cpl: number | null;
+  /** Leads per creation date (yyyy-mm-dd) inside its dates; undated = rows with no date (counted always). */ byDate: Record<string, number>; undated: number;
 }
 export interface CplData {
   today: string;

@@ -112,11 +112,11 @@ export function ProjectForm({ project, data, onClose, onSaved }: { project: CplP
     if (!activation) return toast("Pick the activation date.", "error");
     if (outside) return toast(`The activation date must be within the subscription (${formatDate(sub.activationDate)} to ${formatDate(sub.endDate)}).`, "error");
     setSaving(true);
-    try { await api.cplProjectSave(project?.id ?? null, name, sub.id, activation); draft.clear(); toast(project ? "Listing saved." : "Listing added."); onSaved(); }
+    try { await api.cplProjectSave(project?.id ?? null, name, sub.id, activation); draft.clear(); toast(project ? "Project saved." : "Project added."); onSaved(); }
     catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   return (
-    <Modal open onClose={onClose} title={project ? `Edit listing · ${project.name}` : "Add listing"}
+    <Modal open onClose={onClose} title={project ? `Edit project · ${project.name}` : "Add project"}
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
       <DraftForm draft={draft} className="space-y-3">
         <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Project</span>
