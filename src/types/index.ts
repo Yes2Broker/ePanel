@@ -572,5 +572,6 @@ export interface CplData {
   /** Every project name in the last CRM upload. */ crmProjects: string[];
   upload: { uploadedAt: string; totalRows: number; dated: boolean; by: string | null; unmatched: { source: string; leads: number }[] } | null;
   aliases: { crmName: string; sourceId: string; platform: string }[];
+  /** Other CRM spellings of a listed project. */ projectAliases: { crmName: string; target: string }[];
 }
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }

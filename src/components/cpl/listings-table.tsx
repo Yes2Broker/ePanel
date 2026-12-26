@@ -42,7 +42,9 @@ export function ListingsTable({ rows }: { rows: CplProject[] }) {
   const filtered = f.q || f.platform || f.status !== "all" || period;
   const withLeads = useMemo<Row[]>(() => {
     const q = f.q.trim().toLowerCase();
-    return rows.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (f.status === "all" || p.status === f.status))
+    return rows.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (f.status === "all" || p.status === f.status)
+        // With a lead-created period, only listings that ran during it (overlapping dates).
+        && (!f.to || p.activationDate <= f.to) && (!f.from || p.terminationDate >= f.from))
       .map((p) => {
         const n = !period ? p.leads
           : p.undated + Object.entries(p.byDate ?? {}).reduce((t, [d, c]) => t + ((!f.from || d >= f.from) && (!f.to || d <= f.to) ? c : 0), 0);

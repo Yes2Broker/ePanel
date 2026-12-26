@@ -130,7 +130,24 @@ begin
   perform public.cpl_import(tok, 'projects', jsonb_build_array(jsonb_build_object('project', 'Imp End', 'platform', 'Zz Empty Portal', 'activationDate', (d + 1)::text, 'terminationDate', (d + 6)::text)));
   if (select termination_date from cpl_projects where name = 'Imp End') <> d + 6 then fails := fails || ' import-end'; end if;
 
-  -- 11. Someone without the switch can't change anything.
+  -- 11. Other CRM spelling: its leads count for the listed project; removing the match undoes it.
+  x := public.cpl_get(tok);
+  perform public.cpl_upload(tok, jsonb_build_array(
+    jsonb_build_object('source', 'Zz Empty Portal', 'project', 'Imp One', 'date', (d + 1)::text, 'count', 2),
+    jsonb_build_object('source', 'Zz Empty Portal', 'project', 'Imp-One Alt', 'date', (d + 1)::text, 'count', 4)), 6, true);
+  pr := (select id from cpl_projects where name = 'Imp One' order by activation_date desc, created_at desc limit 1);
+  r := public.cpl_get(tok);
+  if (select sum((v ->> 'leads')::int) from jsonb_array_elements(r -> 'projects') v where v ->> 'name' = 'Imp One') <> 2 then fails := fails || ' alias-before'; end if;
+  perform public.cpl_project_alias_save(tok, 'Imp-One Alt', 'imp one');
+  r := public.cpl_get(tok);
+  if (select sum((v ->> 'leads')::int) from jsonb_array_elements(r -> 'projects') v where v ->> 'name' = 'Imp One') <> 6 then fails := fails || ' alias-after'; end if;
+  if not exists (select 1 from jsonb_array_elements(r -> 'projectAliases') v where v ->> 'crmName' = 'Imp-One Alt' and v ->> 'target' = 'imp one') then fails := fails || ' alias-list'; end if;
+  begin perform public.cpl_project_alias_save(tok, 'Imp One', 'Imp One'); fails := fails || ' alias-self'; exception when others then null; end;
+  perform public.cpl_project_alias_save(tok, 'Imp-One Alt', null);
+  r := public.cpl_get(tok);
+  if (select sum((v ->> 'leads')::int) from jsonb_array_elements(r -> 'projects') v where v ->> 'name' = 'Imp One') <> 2 then fails := fails || ' alias-removed'; end if;
+
+  -- 12. Someone without the switch can't change anything.
   delete from employee_permissions where employee_id = 'TST982' and module = 'cpl';
   begin perform public.cpl_project_delete(tok_emp, pr2); fails := fails || ' emp-after-off'; exception when insufficient_privilege then null; end;
 

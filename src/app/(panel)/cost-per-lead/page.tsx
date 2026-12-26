@@ -14,7 +14,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { formatDate } from "@/lib/utils";
 import { crmWhen } from "@/components/performance/crm-panel";
-import { CplUploadButton, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
+import { CplUploadButton, ProjectAliases, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
 import { ListingsTable } from "@/components/cpl/listings-table";
 import { ProjectsTable } from "@/components/cpl/projects-table";
 import { CplImportButton } from "@/components/cpl/cpl-import";
@@ -125,7 +125,10 @@ export default function CostPerLeadPage() {
 
         {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No projects yet" text="Add a project: pick it from the CRM upload, its subscription and the activation date. Or Import many at once."
           action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>} /> : (
-          <ProjectsTable rows={d.projects} subs={d.subscriptions} onEdit={setEditProject} onDelete={(p) => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })} />
+          <div className="space-y-4">
+            <ProjectsTable rows={d.projects} subs={d.subscriptions} onEdit={setEditProject} onDelete={(p) => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })} />
+            <ProjectAliases data={d} onDone={q.reload} />
+          </div>
         ))}
       </>}
 

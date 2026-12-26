@@ -104,6 +104,15 @@ create table if not exists cpl_source_aliases (
   source_id uuid not null references list_items(id) on delete cascade
 );
 
+-- Another CRM spelling of a listed project ("Anaya The Attraction" counts as "The Attraction").
+create table if not exists cpl_project_aliases (
+  crm_key text primary key,
+  crm_name text not null,
+  target_name text not null check (length(trim(target_name)) between 1 and 200)
+);
+alter table cpl_project_aliases enable row level security;
+revoke all on cpl_project_aliases from anon, authenticated;
+
 alter table cpl_subscriptions enable row level security;
 alter table cpl_projects enable row level security;
 alter table cpl_lead_counts enable row level security;
@@ -150,12 +159,15 @@ language sql stable set search_path = public, private as $$
 $$;
 
 -- Fill source_id / project_key on the CRM counts (one lookup per distinct source name).
+-- project_key: the listed project's key when the CRM name is another spelling of it.
 create or replace function private.cpl_resolve() returns void
 language sql volatile set search_path = public, private as $$
-  update cpl_lead_counts c set source_id = m.source_id, project_key = private.cpl_key(c.project_name)
-  from (select n.source_name, private.cpl_source_of(n.source_name) as source_id from (select distinct source_name from cpl_lead_counts) n) m
-  where m.source_name = c.source_name
-    and (c.source_id is distinct from m.source_id or c.project_key is distinct from private.cpl_key(c.project_name));
+  with src as (select n.source_name, private.cpl_source_of(n.source_name) as sid from (select distinct source_name from cpl_lead_counts) n),
+  v as (select c.ctid as rid, s.sid, case when a.crm_key is null then private.cpl_key(c.project_name) else private.cpl_key(a.target_name) end as pk
+        from cpl_lead_counts c join src s on s.source_name = c.source_name
+        left join cpl_project_aliases a on a.crm_key = private.cpl_key(c.project_name))
+  update cpl_lead_counts c set source_id = v.sid, project_key = v.pk
+  from v where c.ctid = v.rid and (c.source_id is distinct from v.sid or c.project_key is distinct from v.pk);
 $$;
 
 create or replace function private.cpl_div(p_cost numeric, p_leads int) returns numeric
@@ -244,7 +256,9 @@ begin
                                                  from (select x.source_name, sum(x.lead_count)::int as n from lead_src x where x.source_id is null group by 1) z), '[]'::jsonb))
                  from cpl_snapshot u where u.id = 1),
       'aliases', coalesce((select jsonb_agg(jsonb_build_object('crmName', a.crm_name, 'sourceId', a.source_id, 'platform', l.name) order by lower(a.crm_name))
-                           from cpl_source_aliases a join list_items l on l.id = a.source_id), '[]'::jsonb))
+                           from cpl_source_aliases a join list_items l on l.id = a.source_id), '[]'::jsonb),
+      'projectAliases', coalesce((select jsonb_agg(jsonb_build_object('crmName', a.crm_name, 'target', a.target_name) order by lower(a.crm_name))
+                           from cpl_project_aliases a), '[]'::jsonb))
   );
 end $$;
 
@@ -395,6 +409,25 @@ begin
   perform private.cpl_resolve();
 end $$;
 
+-- "This CRM project name is the same project as <target>". p_target null = forget it.
+create or replace function public.cpl_project_alias_save(p_token text, p_crm_name text, p_target text) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.cpl_require(p_token);
+  v_key text := private.cpl_key(p_crm_name);
+  v_target text := regexp_replace(trim(coalesce(p_target, '')), '\s+', ' ', 'g');
+begin
+  if v_key = '' then raise exception 'Pick the CRM project name.' using errcode = '22023'; end if;
+  if v_target = '' then delete from cpl_project_aliases where crm_key = v_key; perform private.cpl_resolve(); return; end if;
+  if private.cpl_key(v_target) = v_key then raise exception 'Pick a different project.' using errcode = '22023'; end if;
+  if length(v_target) > 200 then raise exception 'The project name is too long.' using errcode = '22023'; end if;
+  if exists (select 1 from cpl_project_aliases where crm_key = private.cpl_key(v_target)) then
+    raise exception '"%" is itself matched to another project.', v_target using errcode = '22023'; end if;
+  insert into cpl_project_aliases (crm_key, crm_name, target_name) values (v_key, left(trim(p_crm_name), 200), v_target)
+  on conflict (crm_key) do update set crm_name = excluded.crm_name, target_name = excluded.target_name;
+  perform private.cpl_resolve();
+end $$;
+
 do $$ begin perform private.cpl_resolve(); end $$;   -- rows uploaded before these columns existed
 
 -- Termination dates follow the rule above (projects saved with the earlier "- 1 day" rule move one day).
@@ -463,7 +496,7 @@ begin
   for f in
     select p.oid::regprocedure as sig
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('cpl_get','cpl_subscription_save','cpl_subscription_delete','cpl_project_save','cpl_project_delete','cpl_upload','cpl_alias_save','cpl_import')
+    where n.nspname = 'public' and p.proname in ('cpl_get','cpl_subscription_save','cpl_subscription_delete','cpl_project_save','cpl_project_delete','cpl_upload','cpl_alias_save','cpl_import','cpl_project_alias_save')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

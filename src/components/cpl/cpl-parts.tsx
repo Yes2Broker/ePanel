@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Trash2, Upload } from "lucide-react";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { DatePicker, Select } from "@/components/ui/pickers";
 import { Field, Modal, inputCls } from "@/components/ui/modal";
@@ -183,5 +183,48 @@ export function CplUploadButton({ onDone }: { onDone: () => void }) {
       <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="CRM master data file" onChange={(e) => pick(e.target.files?.[0])} />
       <SecondaryButton onClick={() => input.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" />{busy ?? "Upload CRM data"}</SecondaryButton>
     </>
+  );
+}
+
+/**
+ * "Same project, other CRM spelling": leads under the CRM name count for the listed project.
+ */
+export function ProjectAliases({ data, onDone }: { data: CplData; onDone: () => void }) {
+  const toast = useToast();
+  const [crm, setCrm] = useState("");
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
+  const taken = new Set(data.projectAliases.map((a) => a.crmName.toLowerCase()));
+  const listed = Array.from(new Set(data.projects.map((p) => p.name))).sort((a, b) => a.localeCompare(b));
+  const save = async (name: string, to: string | null) => {
+    setBusy(true);
+    try { await api.cplProjectAliasSave(name, to); toast(to ? "Matched." : "Match removed."); setCrm(""); setTarget(""); onDone(); }
+    catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-2xl border border-line bg-white p-4" data-project-aliases>
+      <p className="font-medium text-ink">Same project, other CRM spelling</p>
+      <p className="mt-0.5 text-xs text-ink-muted">Leads under the CRM name count for the listed project (e.g. Anaya The Attraction = The Attraction).</p>
+      {data.projectAliases.length > 0 && (
+        <ul className="mt-3 divide-y divide-line text-sm">
+          {data.projectAliases.map((a) => (
+            <li key={a.crmName} className="flex items-center justify-between gap-2 py-1.5" data-alias={a.crmName}>
+              <span>{a.crmName} <span className="text-ink-faint">counts as</span> <span className="font-medium">{a.target}</span></span>
+              <button type="button" aria-label={`Remove match ${a.crmName}`} disabled={busy} onClick={() => save(a.crmName, null)}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface hover:text-status-danger"><Trash2 className="h-4 w-4" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* draft-exempt: two pickers and a button that saves at once */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Select value={crm} onChange={setCrm} ariaLabel="CRM spelling" placeholder="CRM spelling" autoSingle={false}
+          options={data.crmProjects.filter((n) => !taken.has(n.toLowerCase()) && !listed.includes(n)).map((n) => ({ value: n, label: n }))} />
+        <span className="text-sm text-ink-muted">counts as</span>
+        <Select value={target} onChange={setTarget} ariaLabel="Counts as project" placeholder="Listed project" autoSingle={false}
+          options={listed.map((n) => ({ value: n, label: n }))} />
+        <PrimaryButton disabled={busy || !crm || !target} onClick={() => save(crm, target)}>Match</PrimaryButton>
+      </div>
+    </div>
   );
 }
