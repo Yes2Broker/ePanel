@@ -106,6 +106,11 @@ alter table cpl_subscriptions enable row level security;
 alter table cpl_projects enable row level security;
 alter table cpl_lead_counts enable row level security;
 alter table cpl_snapshot enable row level security;
+-- Worked out on upload (and again when a source is matched) so the page doesn't redo it for every row.
+alter table cpl_lead_counts add column if not exists source_id uuid;
+alter table cpl_lead_counts add column if not exists project_key text;
+create index if not exists cpl_lead_counts_src_idx on cpl_lead_counts (source_id, project_key, lead_date);
+
 alter table cpl_source_aliases enable row level security;
 revoke all on cpl_subscriptions, cpl_projects, cpl_lead_counts, cpl_snapshot, cpl_source_aliases from anon, authenticated;
 
@@ -142,6 +147,15 @@ language sql stable set search_path = public, private as $$
      order by l.active desc, l.created_at limit 1))
 $$;
 
+-- Fill source_id / project_key on the CRM counts (one lookup per distinct source name).
+create or replace function private.cpl_resolve() returns void
+language sql volatile set search_path = public, private as $$
+  update cpl_lead_counts c set source_id = m.source_id, project_key = private.cpl_key(c.project_name)
+  from (select n.source_name, private.cpl_source_of(n.source_name) as source_id from (select distinct source_name from cpl_lead_counts) n) m
+  where m.source_name = c.source_name
+    and (c.source_id is distinct from m.source_id or c.project_key is distinct from private.cpl_key(c.project_name));
+$$;
+
 create or replace function private.cpl_div(p_cost numeric, p_leads int) returns numeric
 language sql immutable as $$ select case when coalesce(p_leads, 0) > 0 then round(p_cost / p_leads, 2) end $$;
 
@@ -152,8 +166,10 @@ language sql immutable as $$ select least(p_start + s.project_validity_days - 1,
 -- ---------------------------------------------------------------------------
 -- Read everything for the page
 -- ---------------------------------------------------------------------------
+-- jit off: this one big query is planned as "expensive", and JIT compiling it costs ~1.5 s
+-- while running it takes ~20 ms.
 create or replace function public.cpl_get(p_token text) returns jsonb
-language plpgsql stable security definer set search_path = public, private as $$
+language plpgsql stable security definer set search_path = public, private set jit = off as $$
 declare
   me employees := private.cpl_require(p_token);
   v_today date := private.today();
@@ -161,8 +177,7 @@ begin
   return (
     with lead_src as (
       -- Rows without a date (a file with no Created Date column) count in every period.
-      select private.cpl_source_of(c.source_name) as source_id, c.source_name, c.project_name, private.cpl_key(c.project_name) as project_key,
-             c.lead_date, c.lead_count from cpl_lead_counts c),
+      select c.source_id, c.source_name, c.project_name, c.project_key, c.lead_date, c.lead_count from cpl_lead_counts c),
     subs as (
       select s.*, private.cpl_sub_end(s) as end_date, l.name as platform,
              (select count(*)::int from cpl_projects p where p.subscription_id = s.id) as used,
@@ -344,6 +359,7 @@ begin
   group by 1, 2, 3;
   insert into cpl_snapshot (id, uploaded_at, total_rows, dated, uploaded_by) values (1, now(), greatest(coalesce(p_total, 0), 0), coalesce(p_dated, false), me.id)
   on conflict (id) do update set uploaded_at = excluded.uploaded_at, total_rows = excluded.total_rows, dated = excluded.dated, uploaded_by = excluded.uploaded_by;
+  perform private.cpl_resolve();
 end $$;
 
 -- p_source_id null = forget the alias.
@@ -354,11 +370,14 @@ declare
   v_key text := private.cpl_key(p_crm_name);
 begin
   if v_key = '' then raise exception 'Pick the CRM source.' using errcode = '22023'; end if;
-  if p_source_id is null then delete from cpl_source_aliases where crm_key = v_key; return; end if;
+  if p_source_id is null then delete from cpl_source_aliases where crm_key = v_key; perform private.cpl_resolve(); return; end if;
   if not exists (select 1 from list_items where id = p_source_id and kind = 'source') then raise exception 'Pick the platform.' using errcode = '22023'; end if;
   insert into cpl_source_aliases (crm_key, crm_name, source_id) values (v_key, left(trim(p_crm_name), 200), p_source_id)
   on conflict (crm_key) do update set crm_name = excluded.crm_name, source_id = excluded.source_id;
+  perform private.cpl_resolve();
 end $$;
+
+select private.cpl_resolve();   -- rows uploaded before these columns existed
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 do $$
