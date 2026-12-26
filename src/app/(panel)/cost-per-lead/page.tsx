@@ -17,7 +17,7 @@ import { crmWhen } from "@/components/performance/crm-panel";
 import { CplUploadButton, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
 import type { CplProject, CplSubscription } from "@/types";
 
-type Tab = "platforms" | "subscriptions" | "projects";
+type Tab = "projects" | "subscriptions";
 const STATUS_CLS: Record<string, string> = {
   Active: "bg-status-successBg text-status-success", Upcoming: "bg-brand/15 text-ink", Expired: "bg-surface text-ink-faint", Ended: "bg-surface text-ink-faint",
 };
@@ -34,7 +34,7 @@ export default function CostPerLeadPage() {
   const allowed = !!permissions?.cpl;
   const toast = useToast();
   const q = useApi(() => (allowed ? api.cplGet() : Promise.resolve(null)), [allowed]);
-  const [tab, setTab] = useState<Tab>("platforms");
+  const [tab, setTab] = useState<Tab>("projects");
   const [editSub, setEditSub] = useState<CplSubscription | "new" | null>(null);
   const [editProject, setEditProject] = useState<CplProject | "new" | null>(null);
   const [deleting, setDeleting] = useState<{ kind: "sub" | "project"; id: string; label: string } | null>(null);
@@ -57,7 +57,7 @@ export default function CostPerLeadPage() {
 
   return (
     <div className="space-y-4 pb-20">
-      <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per platform and per project."
+      <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per project and per subscription."
         actions={<div className="flex flex-wrap gap-2">
           <CplUploadButton onDone={q.reload} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
@@ -85,26 +85,9 @@ export default function CostPerLeadPage() {
         )}
 
         <Tabs value={tab} onChange={setTab} tabs={[
-          { value: "platforms", label: "Platforms", count: d.summary.length },
-          { value: "subscriptions", label: "Subscriptions", short: "Subs", count: d.subscriptions.length },
           { value: "projects", label: "Projects", count: d.projects.length },
+          { value: "subscriptions", label: "Subscriptions", short: "Subs", count: d.subscriptions.length },
         ]} />
-
-        {tab === "platforms" && (!d.summary.length ? <EmptyState icon={IndianRupee} title="No subscriptions yet" text="Add a platform subscription to see its cost per lead." /> : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-left text-sm" aria-label="Cost per lead by platform">
-              <thead className={tableHeadCls}><tr>
-                <th className="px-3 py-2.5">Platform</th><th className="px-3 py-2.5 text-right">Subscriptions</th><th className="px-3 py-2.5 text-right">Projects used</th>
-                <th className="px-3 py-2.5 text-right">Cost</th><th className="px-3 py-2.5 text-right">Leads</th><th className="px-3 py-2.5 text-right">CPL</th></tr></thead>
-              <tbody>{d.summary.map((p) => (
-                <tr key={p.sourceId} className="border-b border-surface-border last:border-0" data-platform={p.platform}>
-                  <td className={`${td} font-medium text-ink`}>{p.platform}</td><td className={num}>{p.subscriptions}</td><td className={num}>{p.used} / {p.total}</td>
-                  <td className={num}>{rupees(p.cost)}</td><td className={num} data-leads>{p.leads}</td><td className={`${num} font-semibold text-ink`} data-cpl>{rupees(p.cpl)}</td>
-                </tr>))}</tbody>
-            </table>
-            <p className="border-t border-surface-border px-3 py-2 text-xs text-ink-faint">CPL = total subscription cost ÷ leads from that source during its subscriptions.</p>
-          </Card>
-        ))}
 
         {tab === "subscriptions" && (!d.subscriptions.length ? <EmptyState icon={IndianRupee} title="No subscriptions yet" action={<PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>} /> : (
           <Card className="overflow-x-auto">
@@ -116,8 +99,8 @@ export default function CostPerLeadPage() {
                   <td className={`${td} font-medium text-ink`}>{s.platform}</td><td className={td}><Status s={s.status} /></td>
                   <td className={`${td} text-ink-muted`}>{formatDate(s.activationDate)}</td><td className={`${td} text-ink-muted`} data-end>{formatDate(s.endDate)}</td>
                   <td className={num}>{s.validityMonths}</td><td className={num}>{rupees(s.cost)}</td><td className={num} data-used>{s.used} / {s.projects}</td>
-                  <td className={num}>{s.validityDays} days</td><td className={num}>{rupees(s.costPerProject)}</td><td className={num}>{s.leads}</td>
-                  <td className={`${num} font-semibold text-ink`}>{rupees(s.cpl)}</td>
+                  <td className={num}>{s.validityDays} days</td><td className={num}>{rupees(s.costPerProject)}</td><td className={num} data-leads>{s.leads}</td>
+                  <td className={`${num} font-semibold text-ink`} data-cpl>{rupees(s.cpl)}</td>
                   <td className="px-2 py-1.5"><div className="flex">
                     <IconBtn label={`Edit ${s.platform} subscription`} onClick={() => setEditSub(s)}><Pencil className="h-4 w-4" /></IconBtn>
                     {s.used === 0 && <IconBtn danger label={`Remove ${s.platform} subscription`} onClick={() => setDeleting({ kind: "sub", id: s.id, label: `${s.platform} subscription from ${formatDate(s.activationDate)}` })}><Trash2 className="h-4 w-4" /></IconBtn>}
