@@ -184,15 +184,24 @@ begin
              coalesce((select sum(x.lead_count) from lead_src x where x.source_id = s.source_id
                          and (x.lead_date is null or x.lead_date between s.activation_date and private.cpl_sub_end(s))), 0)::int as leads
       from cpl_subscriptions s join list_items l on l.id = s.source_id),
+    -- Each lead goes to ONE listing: the newest listing of that project on that platform that was
+    -- running on the lead's creation date (so overlapping or repeated listings never count it twice).
+    lst as (
+      select p.id, private.cpl_key(p.name) as k, p.activation_date, p.termination_date, p.created_at, x.source_id
+      from cpl_projects p join cpl_subscriptions x on x.id = p.subscription_id),
+    asg as (
+      select x.lead_date, x.lead_count,
+             (select l.id from lst l where l.source_id = x.source_id and l.k = x.project_key
+                and (x.lead_date is null or x.lead_date between l.activation_date and l.termination_date)
+              order by l.activation_date desc, l.created_at desc, l.id limit 1) as pid
+      from lead_src x where x.source_id is not null and x.project_key <> ''),
     projs as (
       select p.*, s.source_id, s.platform, round(s.cost / s.projects_in_package, 2) as cost,
-             coalesce((select sum(x.lead_count) from lead_src x where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name)
-                         and (x.lead_date is null or x.lead_date between p.activation_date and p.termination_date)), 0)::int as leads,
-             -- Leads per creation date (inside its dates), for the "lead created" filter on Listings.
-             coalesce((select jsonb_object_agg(z.lead_date, z.n) from (select x.lead_date, sum(x.lead_count)::int as n from lead_src x
-                         where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name) and x.lead_date between p.activation_date and p.termination_date
-                         group by x.lead_date) z), '{}'::jsonb) as by_date,
-             coalesce((select sum(x.lead_count) from lead_src x where x.source_id = s.source_id and x.project_key = private.cpl_key(p.name) and x.lead_date is null), 0)::int as undated
+             coalesce((select sum(a.lead_count) from asg a where a.pid = p.id), 0)::int as leads,
+             -- Leads per creation date, for the "lead created" filter on Listings.
+             coalesce((select jsonb_object_agg(z.lead_date, z.n) from (select a.lead_date, sum(a.lead_count)::int as n from asg a
+                         where a.pid = p.id and a.lead_date is not null group by a.lead_date) z), '{}'::jsonb) as by_date,
+             coalesce((select sum(a.lead_count) from asg a where a.pid = p.id and a.lead_date is null), 0)::int as undated
       from cpl_projects p join subs s on s.id = p.subscription_id),
     plat as (
       select l.id, l.name,
@@ -323,10 +332,8 @@ begin
   if (select count(*) from cpl_projects p where p.subscription_id = s.id and p.id is distinct from p_id) >= s.projects_in_package then
     raise exception 'All % projects in this % package are used. Add a new subscription first.', s.projects_in_package, v_platform using errcode = '22023'; end if;
   v_end := private.cpl_project_end(s, p_activation);
-  if exists (select 1 from cpl_projects p join cpl_subscriptions s2 on s2.id = p.subscription_id
-             where s2.source_id = s.source_id and private.cpl_key(p.name) = private.cpl_key(v_name) and p.id is distinct from p_id
-               and p.activation_date <= v_end and p.termination_date >= p_activation) then
-    raise exception '% is already on % for those dates.', v_name, v_platform using errcode = '23505'; end if;
+  -- The same project may be listed again (a renewal, or two places at once): each listing uses a
+  -- place in the package; overlapping listings share leads by the rule in cpl_get (newest gets them).
 
   if p_id is not null then
     update cpl_projects set name = v_name, subscription_id = s.id, activation_date = p_activation, termination_date = v_end where id = p_id;

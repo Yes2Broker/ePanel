@@ -51,17 +51,26 @@ function toIso(v: unknown, parseCode: (n: number) => { y: number; m: number; d: 
   return null;
 }
 
-export function CplImportButton({ onDone }: { onDone: () => void }) {
+/** The CRM project name sharing the most words with `name` (for "did you mean"). */
+function closest(name: string, crm: string[]) {
+  const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && w !== "the");
+  const mine = new Set(words(name));
+  let best = "", score = 0;
+  for (const c of crm) { const n = words(c).filter((w) => mine.has(w)).length; if (n > score) { score = n; best = c; } }
+  return best;
+}
+
+export function CplImportButton({ onDone, crmProjects }: { onDone: () => void; crmProjects: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <SecondaryButton onClick={() => setOpen(true)}><FileUp className="h-4 w-4" />Import</SecondaryButton>
-      {open && <ImportModal onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />}
+      {open && <ImportModal crmProjects={crmProjects} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />}
     </>
   );
 }
 
-function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function ImportModal({ onClose, onDone, crmProjects }: { onClose: () => void; onDone: () => void; crmProjects: string[] }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<Kind>("subscriptions");
@@ -70,6 +79,10 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const fields = FIELDS[kind];
+  // Project names the CRM upload doesn't have (they'd get 0 leads): warn, with the closest CRM name.
+  const crmKeys = new Set(crmProjects.map(key));
+  const unknown = kind !== "projects" ? [] : Array.from(new Set(rows.map((r) => r.project).filter((n) => n && !crmKeys.has(key(n)))))
+    .map((n) => ({ name: n, near: closest(n, crmProjects) }));
   const reset = () => { setRows([]); setProblems([]); setFile(""); if (input.current) input.current.value = ""; };
 
   const read = async (f: File | undefined) => {
@@ -136,6 +149,13 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
                 {fields.map((c) => <td key={c.field} className="whitespace-nowrap px-2 py-1.5">{r[c.field]}</td>)}</tr>)}</tbody>
             </table>
             {rows.length > 8 && <p className="border-t border-surface-border px-2 py-1.5 text-xs text-ink-faint">…and {rows.length - 8} more</p>}
+          </div>
+        )}
+        {unknown.length > 0 && problems.length === 0 && (
+          <div className="rounded-lg border border-status-warning/40 bg-status-warningBg p-3 text-ink" data-import-unknown>
+            <p className="font-medium">{unknown.length} project name{unknown.length === 1 ? " isn't" : "s aren't"} in the CRM data, so {unknown.length === 1 ? "it" : "they"} will get 0 leads:</p>
+            <ul className="mt-1 space-y-0.5 text-xs">{unknown.map((u) => <li key={u.name}>{u.name}{u.near ? <span className="text-ink-muted"> · CRM has &quot;{u.near}&quot;</span> : ""}</li>)}</ul>
+            <p className="mt-1 text-xs text-ink-muted">Fix the names in the file to match the CRM, or import anyway.</p>
           </div>
         )}
         {problems.length > 0 && (

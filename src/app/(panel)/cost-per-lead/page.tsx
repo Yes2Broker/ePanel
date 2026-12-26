@@ -66,7 +66,7 @@ export default function CostPerLeadPage() {
       <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
           <CplUploadButton onDone={q.reload} />
-          <CplImportButton onDone={q.reload} />
+          <CplImportButton onDone={q.reload} crmProjects={d?.crmProjects ?? []} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
           {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>}
         </div>} />

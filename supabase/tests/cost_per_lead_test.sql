@@ -46,7 +46,6 @@ begin
   begin perform public.cpl_project_save(tok, null, 'Gamma', null, d); fails := fails || ' no-subscription'; exception when sqlstate '22023' then null; end;
   begin perform public.cpl_project_save(tok, null, 'Gamma', s1, d - 11); fails := fails || ' before-subscription'; exception when sqlstate '22023' then null; end;
   begin perform public.cpl_project_save(tok, null, 'Gamma', s1, d + 400); fails := fails || ' after-subscription'; exception when sqlstate '22023' then null; end;
-  begin perform public.cpl_project_save(tok, null, 'alpha heights', s1, d + 10); fails := fails || ' duplicate-overlap'; exception when unique_violation then null; end;
   begin perform public.cpl_project_save(tok, null, '   ', s1, d); fails := fails || ' blank-name'; exception when sqlstate '22023' then null; end;
   -- Back-dated activation is allowed (inside the subscription); then moved back to today.
   perform public.cpl_project_save(tok, pr, 'Alpha Heights', s1, d - 3);
@@ -117,7 +116,13 @@ begin
   if (x ->> 'leads')::int <> 5 or (x -> 'byDate' ->> d::text)::int <> 2 or (x -> 'byDate' ->> (d + 1)::text)::int <> 3 or x -> 'byDate' ? (d - 1)::text then
     fails := fails || ' by-date:' || x::text; end if;
 
-  -- 9. Someone without the switch can't change anything.
+  -- 9. Same project listed twice (overlapping): allowed, each lead counted once, for the newest listing.
+  pr := public.cpl_project_save(tok, null, 'Imp One', (select id from cpl_subscriptions where source_id = p3), d + 1);
+  r := public.cpl_get(tok);
+  if (select (v ->> 'leads')::int from jsonb_array_elements(r -> 'projects') v where v ->> 'id' = pr::text) <> 3 then fails := fails || ' repeat-newest'; end if;
+  if (select sum((v ->> 'leads')::int) from jsonb_array_elements(r -> 'projects') v where v ->> 'name' = 'Imp One') <> 5 then fails := fails || ' repeat-once'; end if;
+
+  -- 10. Someone without the switch can't change anything.
   delete from employee_permissions where employee_id = 'TST982' and module = 'cpl';
   begin perform public.cpl_project_delete(tok_emp, pr2); fails := fails || ' emp-after-off'; exception when insufficient_privilege then null; end;
 
