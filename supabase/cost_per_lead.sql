@@ -377,7 +377,7 @@ begin
   perform private.cpl_resolve();
 end $$;
 
-select private.cpl_resolve();   -- rows uploaded before these columns existed
+do $$ begin perform private.cpl_resolve(); end $$;   -- rows uploaded before these columns existed
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 do $$
