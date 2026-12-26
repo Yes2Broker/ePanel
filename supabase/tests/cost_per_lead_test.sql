@@ -36,16 +36,22 @@ begin
   begin perform public.cpl_subscription_save(tok, null, jsonb_build_object('sourceId', p1, 'cost', 1, 'projects', 0, 'validityDays', 1, 'activationDate', d, 'validityMonths', 1));
         fails := fails || ' zero-projects'; exception when sqlstate '22023' then null; end;
 
-  -- 3. Projects: dates from the subscription.
-  pr := public.cpl_project_save(tok, null, '  Alpha   Heights ', p1);
+  -- 3. Projects: name + subscription + activation date (picked); termination from the subscription.
+  pr := public.cpl_project_save(tok, null, '  Alpha   Heights ', s1, d);
   if not (select activation_date = d and termination_date = d + 29 and name = 'Alpha Heights' from cpl_projects where id = pr) then fails := fails || ' dates-running'; end if;
-  pr2 := public.cpl_project_save(tok_emp, null, 'Beta Towers', p2);   -- upcoming subscription: starts on its activation date
+  pr2 := public.cpl_project_save(tok_emp, null, 'Beta Towers', s2, d + 5);   -- termination capped at the subscription end
   if not (select activation_date = d + 5 and termination_date = (d + 5 + interval '1 month' - interval '1 day')::date from cpl_projects where id = pr2) then
-    fails := fails || ' dates-upcoming-capped'; end if;
-  begin perform public.cpl_project_save(tok, null, 'Gamma', p2); fails := fails || ' package-full'; exception when sqlstate '22023' then null; end;
-  begin perform public.cpl_project_save(tok, null, 'Gamma', p3); fails := fails || ' no-subscription'; exception when sqlstate '22023' then null; end;
-  begin perform public.cpl_project_save(tok, null, 'alpha heights', p1); fails := fails || ' duplicate'; exception when unique_violation then null; end;
-  begin perform public.cpl_project_save(tok, null, '   ', p1); fails := fails || ' blank-name'; exception when sqlstate '22023' then null; end;
+    fails := fails || ' dates-capped'; end if;
+  begin perform public.cpl_project_save(tok, null, 'Gamma', s2, d + 6); fails := fails || ' package-full'; exception when sqlstate '22023' then null; end;
+  begin perform public.cpl_project_save(tok, null, 'Gamma', null, d); fails := fails || ' no-subscription'; exception when sqlstate '22023' then null; end;
+  begin perform public.cpl_project_save(tok, null, 'Gamma', s1, d - 11); fails := fails || ' before-subscription'; exception when sqlstate '22023' then null; end;
+  begin perform public.cpl_project_save(tok, null, 'Gamma', s1, d + 400); fails := fails || ' after-subscription'; exception when sqlstate '22023' then null; end;
+  begin perform public.cpl_project_save(tok, null, 'alpha heights', s1, d + 10); fails := fails || ' duplicate-overlap'; exception when unique_violation then null; end;
+  begin perform public.cpl_project_save(tok, null, '   ', s1, d); fails := fails || ' blank-name'; exception when sqlstate '22023' then null; end;
+  -- Back-dated activation is allowed (inside the subscription); then moved back to today.
+  perform public.cpl_project_save(tok, pr, 'Alpha Heights', s1, d - 3);
+  if not (select activation_date = d - 3 and termination_date = d + 26 from cpl_projects where id = pr) then fails := fails || ' backdate'; end if;
+  perform public.cpl_project_save(tok, pr, 'Alpha Heights', s1, d);
 
   -- 4. CRM counts: project = platform + name (any spacing / case) + inside its dates.
   perform public.cpl_upload(tok, jsonb_build_array(
@@ -77,7 +83,7 @@ begin
   begin perform public.cpl_subscription_save(tok, s1, jsonb_build_object('sourceId', p3, 'cost', 1, 'projects', 5, 'validityDays', 10, 'activationDate', d, 'validityMonths', 3));
         fails := fails || ' platform-change'; exception when sqlstate '22023' then null; end;
   begin perform public.cpl_subscription_delete(tok, s1); fails := fails || ' delete-with-projects'; exception when sqlstate '22023' then null; end;
-  perform public.cpl_project_save(tok, pr, 'Alpha Heights Phase 2', null);
+  perform public.cpl_project_save(tok, pr, 'Alpha Heights Phase 2', s1, d + 2);
   perform public.cpl_project_delete(tok, pr);
   perform public.cpl_subscription_delete(tok, s1);
   if exists (select 1 from cpl_subscriptions where id = s1) then fails := fails || ' delete'; end if;

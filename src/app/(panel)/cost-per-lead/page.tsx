@@ -127,7 +127,7 @@ export default function CostPerLeadPage() {
           </Card>
         ))}
 
-        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No projects yet" text="Add a project with its name and platform; the dates come from the platform's subscription."
+        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No projects yet" text="Add a project: pick it from the CRM upload, its subscription and the activation date."
           action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>} /> : (
           <Card className="overflow-x-auto">
             <table className="w-full text-left text-sm" aria-label="Projects">

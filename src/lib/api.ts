@@ -133,7 +133,8 @@ export const api = {
   cplGet: () => rpc<CplData>("cpl_get"),
   cplSubscriptionSave: (id: string | null, data: CplSubscriptionInput) => rpc<string>("cpl_subscription_save", { p_id: id, p_data: data }),
   cplSubscriptionDelete: (id: string) => rpc<void>("cpl_subscription_delete", { p_id: id }),
-  cplProjectSave: (id: string | null, name: string, sourceId: string | null) => rpc<string>("cpl_project_save", { p_id: id, p_name: name, p_source_id: sourceId }),
+  cplProjectSave: (id: string | null, name: string, subscriptionId: string, activation: string) =>
+    rpc<string>("cpl_project_save", { p_id: id, p_name: name, p_subscription_id: subscriptionId, p_activation: activation }),
   cplProjectDelete: (id: string) => rpc<void>("cpl_project_delete", { p_id: id }),
   cplUpload: (rows: { source: string; project: string; date: string; count: number }[], total: number, dated: boolean) =>
     rpc<void>("cpl_upload", { p_rows: rows, p_total: total, p_dated: dated }),

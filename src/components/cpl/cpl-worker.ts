@@ -48,7 +48,8 @@ self.onmessage = (ev: MessageEvent<{ name: string; buf: ArrayBuffer }>) => {
       if (s >= 0) { head = r; sc = s; pc = find(PROJECT); dc = find(DATE); }
     }
     if (head < 0) throw new Error("Couldn't find the \"Source Name\" column. Upload the CRM master data.");
-    const counts = new Map<string, number>();
+    // Counted case-insensitively; the first spelling seen is kept (it shows in the Name dropdown).
+    const counts = new Map<string, { source: string; project: string; date: string; count: number }>();
     let total = 0;
     for (let r = head + 1; r <= range.e.r; r++) {
       const source = norm(at(r, sc)?.w ?? at(r, sc)?.v);
@@ -57,9 +58,10 @@ self.onmessage = (ev: MessageEvent<{ name: string; buf: ArrayBuffer }>) => {
       const date = dc >= 0 ? toDate(at(r, dc)) : "";
       total++;
       const k = [source.toLowerCase(), project.toLowerCase(), date].join("\u0000");
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const row = counts.get(k);
+      if (row) row.count++; else counts.set(k, { source, project, date, count: 1 });
     }
-    const rows = Array.from(counts, ([k, count]) => { const [source, project, date] = k.split("\u0000"); return { source, project, date, count }; });
+    const rows = Array.from(counts.values());
     self.postMessage({ ok: true, rows, total, dated: dc >= 0, hasProject: pc >= 0 });
   } catch (e) {
     self.postMessage({ ok: false, error: e instanceof Error ? e.message : "Couldn't read the file." });

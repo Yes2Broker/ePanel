@@ -1,9 +1,8 @@
 -- ============================================================================
 -- Cost Per Lead (CPL)
 --   * Subscriptions: one row per platform package (platform = a "Source" in Lists).
---   * Projects: a project listed on a platform. The user gives only the name and the
---     platform; the dates come from that platform's subscription:
---       activation  = the day it is added (not before the subscription starts)
+--   * Projects: a project listed on a platform. The user picks the name (from the CRM upload),
+--     the subscription and the activation date (default today, inside the subscription):
 --       termination = activation + "validity of project (days)" - 1, never after the
 --                     subscription ends.
 --   * Leads: counts from the CRM master data upload (Source, Project, Created Date only;
@@ -205,10 +204,9 @@ begin
                              'status', case when v_today < p.activation_date then 'Upcoming' when v_today > p.termination_date then 'Ended' else 'Active' end,
                              'leads', p.leads, 'cpl', private.cpl_div(p.cost, p.leads))
                            order by p.activation_date desc, lower(p.name)) from projs p), '[]'::jsonb),
-      -- Project names the CRM has for each platform (suggestions when adding a project).
-      'crmProjects', coalesce((select jsonb_object_agg(k.source_id, k.names) from (
-                             select x.source_id, jsonb_agg(distinct x.project_name order by x.project_name) as names
-                             from lead_src x where x.source_id is not null and x.project_name <> '' group by x.source_id) k), '{}'::jsonb),
+      -- Every project name in the CRM upload (the Name dropdown when adding a project).
+      'crmProjects', coalesce((select jsonb_agg(k.name order by lower(k.name)) from (
+                             select min(x.project_name) as name from lead_src x where x.project_key <> '' group by x.project_key) k), '[]'::jsonb),
       'upload', (select jsonb_build_object('uploadedAt', u.uploaded_at, 'totalRows', u.total_rows, 'dated', u.dated,
                           'by', (select name from employees where id = u.uploaded_by),
                           'unmatched', coalesce((select jsonb_agg(jsonb_build_object('source', z.source_name, 'leads', z.n) order by z.n desc)
@@ -279,50 +277,43 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Projects: the user gives the name and the platform; the dates come from the subscription.
+-- Projects: the user picks the name (from the CRM upload), the subscription and the activation
+-- date (default today); the termination date comes from the subscription.
 -- ---------------------------------------------------------------------------
-create or replace function public.cpl_project_save(p_token text, p_id uuid, p_name text, p_source_id uuid) returns uuid
+drop function if exists public.cpl_project_save(text, uuid, text, uuid);   -- old version (name + platform)
+create or replace function public.cpl_project_save(p_token text, p_id uuid, p_name text, p_subscription_id uuid, p_activation date) returns uuid
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
   me employees := private.cpl_require(p_token);
   v_name text := regexp_replace(trim(coalesce(p_name, '')), '\s+', ' ', 'g');
-  v_today date := private.today();
   v_platform text;
   s cpl_subscriptions;
-  v_start date; v_id uuid;
+  v_end date; v_id uuid;
 begin
-  if v_name = '' then raise exception 'Enter the project name.' using errcode = '22023'; end if;
+  if v_name = '' then raise exception 'Pick the project.' using errcode = '22023'; end if;
   if length(v_name) > 200 then raise exception 'The project name is too long.' using errcode = '22023'; end if;
+  if p_id is not null and not exists (select 1 from cpl_projects where id = p_id) then raise exception 'That project no longer exists.' using errcode = 'P0002'; end if;
+  select * into s from cpl_subscriptions where id = p_subscription_id;
+  if s.id is null then raise exception 'Pick the subscription.' using errcode = '22023'; end if;
+  select name into v_platform from list_items where id = s.source_id;
+  if p_activation is null then raise exception 'Pick the activation date.' using errcode = '22023'; end if;
+  if p_activation < s.activation_date or p_activation > private.cpl_sub_end(s) then
+    raise exception 'The activation date must be within the subscription (% to %).', to_char(s.activation_date, 'DD Mon YYYY'), to_char(private.cpl_sub_end(s), 'DD Mon YYYY')
+      using errcode = '22023'; end if;
+  if (select count(*) from cpl_projects p where p.subscription_id = s.id and p.id is distinct from p_id) >= s.projects_in_package then
+    raise exception 'All % projects in this % package are used. Add a new subscription first.', s.projects_in_package, v_platform using errcode = '22023'; end if;
+  v_end := private.cpl_project_end(s, p_activation);
+  if exists (select 1 from cpl_projects p join cpl_subscriptions s2 on s2.id = p.subscription_id
+             where s2.source_id = s.source_id and private.cpl_key(p.name) = private.cpl_key(v_name) and p.id is distinct from p_id
+               and p.activation_date <= v_end and p.termination_date >= p_activation) then
+    raise exception '% is already on % for those dates.', v_name, v_platform using errcode = '23505'; end if;
 
   if p_id is not null then
-    if not exists (select 1 from cpl_projects where id = p_id) then raise exception 'That project no longer exists.' using errcode = 'P0002'; end if;
-    if p_source_id is not null and p_source_id <> (select s2.source_id from cpl_projects p join cpl_subscriptions s2 on s2.id = p.subscription_id where p.id = p_id) then
-      raise exception 'The platform of a project can''t change. Remove it and add it again.' using errcode = '22023'; end if;
-    update cpl_projects set name = v_name where id = p_id;
+    update cpl_projects set name = v_name, subscription_id = s.id, activation_date = p_activation, termination_date = v_end where id = p_id;
     return p_id;
   end if;
-
-  select name into v_platform from list_items where id = p_source_id and kind = 'source';
-  if v_platform is null then raise exception 'Pick the platform.' using errcode = '22023'; end if;
-  if exists (select 1 from cpl_projects p join cpl_subscriptions s2 on s2.id = p.subscription_id
-             where s2.source_id = p_source_id and private.cpl_key(p.name) = private.cpl_key(v_name) and p.termination_date >= v_today) then
-    raise exception '% is already running on %.', v_name, v_platform using errcode = '23505'; end if;
-
-  -- The running subscription with a free place (the one ending first); else the next one to start.
-  select x.* into s from cpl_subscriptions x
-  where x.source_id = p_source_id and private.cpl_sub_end(x) >= v_today
-    and (select count(*) from cpl_projects p where p.subscription_id = x.id) < x.projects_in_package
-  order by (x.activation_date <= v_today) desc, case when x.activation_date <= v_today then private.cpl_sub_end(x) else x.activation_date end, x.created_at
-  limit 1;
-  if s.id is null then
-    if exists (select 1 from cpl_subscriptions x where x.source_id = p_source_id and private.cpl_sub_end(x) >= v_today) then
-      raise exception 'All projects in the % package are used. Add a new subscription first.', v_platform using errcode = '22023';
-    end if;
-    raise exception 'No running % subscription. Add one under Subscriptions first.', v_platform using errcode = '22023';
-  end if;
-  v_start := greatest(v_today, s.activation_date);
   insert into cpl_projects (name, subscription_id, activation_date, termination_date, created_by)
-  values (v_name, s.id, v_start, private.cpl_project_end(s, v_start), me.id) returning id into v_id;
+  values (v_name, s.id, p_activation, v_end, me.id) returning id into v_id;
   return v_id;
 end $$;
 

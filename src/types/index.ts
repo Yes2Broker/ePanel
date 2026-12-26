@@ -568,7 +568,7 @@ export interface CplData {
   summary: { sourceId: string; platform: string; cost: number; subscriptions: number; used: number; total: number; leads: number; cpl: number | null }[];
   subscriptions: CplSubscription[];
   projects: CplProject[];
-  crmProjects: Record<string, string[]>;
+  /** Every project name in the last CRM upload. */ crmProjects: string[];
   upload: { uploadedAt: string; totalRows: number; dated: boolean; by: string | null; unmatched: { source: string; leads: number }[] } | null;
   aliases: { crmName: string; sourceId: string; platform: string }[];
 }

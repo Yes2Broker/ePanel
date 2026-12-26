@@ -23,25 +23,14 @@ export function subEnd(activation: string, months: number) {
   return addDays(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10), -1);
 }
 
-/**
- * Dates a new project would get on this platform, the same way cpl_project_save picks them: the running
- * subscription with a free place (ending first), else the next one to start.
- */
-export function projectDates(data: CplData, sourceId: string): { activation: string; termination: string; sub: CplSubscription } | { error: string } | null {
-  if (!sourceId) return null;
-  const name = data.platforms.find((p) => p.id === sourceId)?.name ?? "this platform";
-  const live = data.subscriptions.filter((s) => s.sourceId === sourceId && s.endDate >= data.today);
-  const free = live.filter((s) => s.used < s.projects).sort((a, b) => {
-    const ra = a.activationDate <= data.today, rb = b.activationDate <= data.today;
-    if (ra !== rb) return ra ? -1 : 1;
-    return (ra ? a.endDate.localeCompare(b.endDate) : a.activationDate.localeCompare(b.activationDate));
-  });
-  const sub = free[0];
-  if (!sub) return { error: live.length ? `All projects in the ${name} package are used. Add a new subscription first.` : `No running ${name} subscription. Add one under Subscriptions first.` };
-  const activation = sub.activationDate > data.today ? sub.activationDate : data.today;
+/** Termination date of a project starting on `activation` (same as private.cpl_project_end). */
+export function projectEnd(sub: CplSubscription, activation: string) {
   const end = addDays(activation, sub.validityDays - 1);
-  return { activation, termination: end < sub.endDate ? end : sub.endDate, sub };
+  return end < sub.endDate ? end : sub.endDate;
 }
+
+/** "Housing · 1 Dec 2026 to 30 Nov 2027 · 2 of 5 used" */
+export const subLabel = (s: CplSubscription) => `${s.platform} · ${formatDate(s.activationDate)} to ${formatDate(s.endDate)} · ${s.used} of ${s.projects} used`;
 
 const blankSub = (): CplSubscriptionInput => ({ sourceId: "", cost: "", projects: "", validityDays: "", activationDate: "", validityMonths: "" });
 const fromSub = (s: CplSubscription): CplSubscriptionInput => ({
@@ -99,41 +88,54 @@ export function SubscriptionForm({ sub, data, onClose, onSaved }: { sub: CplSubs
 
 export function ProjectForm({ project, data, onClose, onSaved }: { project: CplProject | null; data: CplData; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const [name, setName] = useState(project?.name ?? "");
-  const [sourceId, setSourceId] = useState(project?.sourceId ?? "");
+  const fresh = () => ({ name: project?.name ?? "", subscriptionId: project?.subscriptionId ?? "", activation: project?.activationDate ?? data.today });
+  const [name, setName] = useState(fresh().name);
+  const [subscriptionId, setSubscriptionId] = useState(fresh().subscriptionId);
+  const [activation, setActivation] = useState(fresh().activation);
   const [saving, setSaving] = useState(false);
-  const draft = useDraftFields(`cpl-project:${project?.id ?? "new"}`, { name: [name, setName], sourceId: [sourceId, setSourceId] },
-    { fresh: () => ({ name: project?.name ?? "", sourceId: project?.sourceId ?? "" }) });
-  const dates = project ? { activation: project.activationDate, termination: project.terminationDate } : projectDates(data, sourceId);
-  const suggestions = data.crmProjects[sourceId] ?? [];
+  const draft = useDraftFields(`cpl-project:${project?.id ?? "new"}`,
+    { name: [name, setName], subscriptionId: [subscriptionId, setSubscriptionId], activation: [activation, setActivation] }, { fresh });
+  // Subscriptions that still run and have a free place (plus this project's own).
+  const subs = data.subscriptions.filter((s) => s.id === project?.subscriptionId || (s.status !== "Expired" && s.used < s.projects));
+  const sub = data.subscriptions.find((s) => s.id === subscriptionId);
+  // Picking a subscription: keep the date if it fits, else its first day.
+  const pickSub = (id: string) => {
+    setSubscriptionId(id);
+    const s = data.subscriptions.find((x) => x.id === id);
+    if (s && (activation < s.activationDate || activation > s.endDate)) setActivation(s.activationDate > data.today ? s.activationDate : data.today < s.endDate ? data.today : s.activationDate);
+  };
+  const names = Array.from(new Set([...data.crmProjects, ...(project && !data.crmProjects.includes(project.name) ? [project.name] : [])]));
+  const outside = !!sub && !!activation && (activation < sub.activationDate || activation > sub.endDate);
   const save = async () => {
-    if (!name.trim()) return toast("Enter the project name.", "error");
-    if (!project && !sourceId) return toast("Pick the platform.", "error");
-    if (dates && "error" in dates) return toast(dates.error, "error");
+    if (!name) return toast("Pick the project.", "error");
+    if (!sub) return toast("Pick the subscription.", "error");
+    if (!activation) return toast("Pick the activation date.", "error");
+    if (outside) return toast(`The activation date must be within the subscription (${formatDate(sub.activationDate)} to ${formatDate(sub.endDate)}).`, "error");
     setSaving(true);
-    try { await api.cplProjectSave(project?.id ?? null, name, project ? null : sourceId); draft.clear(); toast(project ? "Project saved." : "Project added."); onSaved(); }
+    try { await api.cplProjectSave(project?.id ?? null, name, sub.id, activation); draft.clear(); toast(project ? "Project saved." : "Project added."); onSaved(); }
     catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   return (
     <Modal open onClose={onClose} title={project ? `Edit project · ${project.name}` : "Add project"}
       footer={<div className="flex justify-end gap-2"><SecondaryButton onClick={onClose}>Cancel</SecondaryButton><PrimaryButton onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</PrimaryButton></div>}>
       <DraftForm draft={draft} className="space-y-3">
-        <Field label="Name">
-          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} aria-label="Project name" placeholder="As written in the CRM" list="cpl-crm-projects" />
-          <datalist id="cpl-crm-projects">{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
-        </Field>
-        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Platform</span>
-          <Select variant="field" className="w-full" value={sourceId} onChange={setSourceId} ariaLabel="Platform" placeholder="Choose" disabled={!!project}
-            options={data.platforms.map((p) => ({ value: p.id, label: p.name }))} />
-          {project && <span className="mt-1 block text-xs text-ink-faint">To move it to another platform, remove it and add it again.</span>}
+        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Name</span>
+          <Select variant="field" className="w-full" value={name} onChange={setName} ariaLabel="Project name" placeholder={names.length ? "Choose" : "Upload CRM data first"}
+            options={names.map((n) => ({ value: n, label: n }))} />
+          <span className="mt-1 block text-xs text-ink-faint">{names.length ? "Projects from the last CRM data upload." : "The list comes from Upload CRM data."}</span>
         </div>
+        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Subscription</span>
+          <Select variant="field" className="w-full" value={subscriptionId} onChange={pickSub} ariaLabel="Subscription" placeholder={subs.length ? "Choose" : "Add a subscription first"}
+            options={subs.map((s) => ({ value: s.id, label: subLabel(s) }))} />
+        </div>
+        <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Activation date</span>
+          <DatePicker variant="field" className="w-full" value={activation} onChange={setActivation} ariaLabel="Activation date" invalid={outside}
+            min={sub?.activationDate} max={sub?.endDate} /></div>
         <div className="rounded-xl bg-surface px-3.5 py-2.5 text-sm" data-project-dates>
-          {!dates ? <p className="text-ink-faint">Pick the platform: the dates come from its subscription.</p>
-            : "error" in dates ? <p className="text-status-danger">{dates.error}</p>
-            : <>
-                <p className="text-ink-muted">Activation date: <span className="font-medium text-ink" data-activation>{formatDate(dates.activation)}</span></p>
-                <p className="text-ink-muted">Termination date: <span className="font-medium text-ink" data-termination>{formatDate(dates.termination)}</span></p>
-              </>}
+          {!sub ? <p className="text-ink-faint">Pick the subscription: the termination date comes from it.</p>
+            : outside ? <p className="text-status-danger">The activation date must be within the subscription ({formatDate(sub.activationDate)} to {formatDate(sub.endDate)}).</p>
+            : <p className="text-ink-muted">Termination date: <span className="font-medium text-ink" data-termination>{activation ? formatDate(projectEnd(sub, activation)) : "–"}</span>
+                <span className="block text-xs text-ink-faint">{sub.validityDays} days from activation, not after the subscription ends.</span></p>}
         </div>
       </DraftForm>
     </Modal>
