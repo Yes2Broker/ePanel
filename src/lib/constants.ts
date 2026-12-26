@@ -28,4 +28,5 @@ export const MODULES: { key: ModuleKey; label: string; comingSoon?: boolean; adm
   { key: "lists", label: "Lists", adminOnly: true },
   { key: "closuresView", label: "Closures – view", forcedFor: ["HR", "Admin"] },
   { key: "closuresEdit", label: "Closures – add/edit", forcedFor: ["Admin"] },
+  { key: "cpl", label: "Cost Per Lead" },
 ];

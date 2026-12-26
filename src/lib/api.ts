@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange,
 } from "@/types";
 
@@ -130,6 +130,14 @@ export const api = {
   crmUpload: (rows: { owner: string; status: string; count: number }[], total: number) => rpc<CrmMatch>("crm_upload", { p_rows: rows, p_total: total }),
   waSettingsGet: () => rpc<WaSettings>("wa_settings_get"),
   waSettingsSave: (p: WaSettingsForm) => rpc<void>("wa_settings_save", { p }),
+  cplGet: () => rpc<CplData>("cpl_get"),
+  cplSubscriptionSave: (id: string | null, data: CplSubscriptionInput) => rpc<string>("cpl_subscription_save", { p_id: id, p_data: data }),
+  cplSubscriptionDelete: (id: string) => rpc<void>("cpl_subscription_delete", { p_id: id }),
+  cplProjectSave: (id: string | null, name: string, sourceId: string | null) => rpc<string>("cpl_project_save", { p_id: id, p_name: name, p_source_id: sourceId }),
+  cplProjectDelete: (id: string) => rpc<void>("cpl_project_delete", { p_id: id }),
+  cplUpload: (rows: { source: string; project: string; date: string; count: number }[], total: number, dated: boolean) =>
+    rpc<void>("cpl_upload", { p_rows: rows, p_total: total, p_dated: dated }),
+  cplAliasSave: (crmName: string, sourceId: string | null) => rpc<void>("cpl_alias_save", { p_crm_name: crmName, p_source_id: sourceId }),
   crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
   crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),
   closuresExportAnalytics: (owners: string[] | null) => rpc<{ rows: string[][]; filter: { id: string; label: string }[] }>("closures_export_analytics", { p_owners: owners }),

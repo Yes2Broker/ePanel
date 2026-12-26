@@ -34,6 +34,7 @@ export const MODULE_KEYS = [
   "lists",
   "closuresView",
   "closuresEdit",
+  "cpl",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -550,3 +551,25 @@ export interface WaSettingsForm {
 }
 export interface WaLogRow { id: string; at: string; report: "daily" | "fortnight"; date: string; kind: "scheduled" | "test"; recipients: number; status: string; response: string | null; error: string | null }
 export interface WaSettings extends WaSettingsForm { myMobile: boolean; people: { id: string; name: string; hasMobile: boolean }[]; log: WaLogRow[] }
+
+/** Cost Per Lead page (cost_per_lead.sql). */
+export interface CplSubscription {
+  id: string; sourceId: string; platform: string; cost: number; projects: number; validityDays: number;
+  activationDate: string; validityMonths: number; endDate: string; used: number; costPerProject: number;
+  status: "Upcoming" | "Active" | "Expired"; leads: number; cpl: number | null;
+}
+export interface CplProject {
+  id: string; name: string; subscriptionId: string; sourceId: string; platform: string; activationDate: string; terminationDate: string;
+  cost: number; status: "Upcoming" | "Active" | "Ended"; leads: number; cpl: number | null;
+}
+export interface CplData {
+  today: string;
+  platforms: { id: string; name: string }[];
+  summary: { sourceId: string; platform: string; cost: number; subscriptions: number; used: number; total: number; leads: number; cpl: number | null }[];
+  subscriptions: CplSubscription[];
+  projects: CplProject[];
+  crmProjects: Record<string, string[]>;
+  upload: { uploadedAt: string; totalRows: number; dated: boolean; by: string | null; unmatched: { source: string; leads: number }[] } | null;
+  aliases: { crmName: string; sourceId: string; platform: string }[];
+}
+export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
