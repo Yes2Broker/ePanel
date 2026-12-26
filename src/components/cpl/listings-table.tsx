@@ -34,14 +34,15 @@ const tie = (a: Row, b: Row) => a.name.localeCompare(b.name);
  */
 export function ListingsTable({ rows }: { rows: CplProject[] }) {
   const toast = useToast();
-  const [f, setF] = useState({ q: "", platform: "", status: "", from: "", to: "" });
+  const DEF = { q: "", platform: "", status: "Active", from: "", to: "" };   // opens on Active listings
+  const [f, setF] = useState(DEF);
   const ref = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const period = !!(f.from || f.to);
-  const filtered = f.q || f.platform || f.status || period;
+  const filtered = f.q || f.platform || f.status !== "all" || period;
   const withLeads = useMemo<Row[]>(() => {
     const q = f.q.trim().toLowerCase();
-    return rows.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (!f.status || p.status === f.status))
+    return rows.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (f.status === "all" || p.status === f.status))
       .map((p) => {
         const n = !period ? p.leads
           : p.undated + Object.entries(p.byDate ?? {}).reduce((t, [d, c]) => t + ((!f.from || d >= f.from) && (!f.to || d <= f.to) ? c : 0), 0);
@@ -83,10 +84,10 @@ export function ListingsTable({ rows }: { rows: CplProject[] }) {
         </label>
         <Select value={f.platform} onChange={(v) => setF({ ...f, platform: v })} ariaLabel="Filter by platform" options={allOpt("All platforms", rows.map((p) => p.platform))} />
         <Select value={f.status} onChange={(v) => setF({ ...f, status: v })} ariaLabel="Filter by status"
-          options={[{ value: "", label: "All statuses" }, { value: "Active", label: "Active" }, { value: "Upcoming", label: "Upcoming" }, { value: "Ended", label: "Ended" }]} />
+          options={[{ value: "all", label: "All statuses" }, { value: "Active", label: "Active" }, { value: "Upcoming", label: "Upcoming" }, { value: "Ended", label: "Ended" }]} />
         <DatePicker value={f.from} onChange={(v) => setF({ ...f, from: v })} ariaLabel="Lead created from" placeholder="Lead created from" max={f.to || undefined} />
         <DatePicker value={f.to} onChange={(v) => setF({ ...f, to: v })} ariaLabel="Lead created to" placeholder="Lead created to" min={f.from || undefined} />
-        {filtered && <SecondaryButton onClick={() => setF({ q: "", platform: "", status: "", from: "", to: "" })}><X className="h-4 w-4" />Clear filters</SecondaryButton>}
+        {JSON.stringify(f) !== JSON.stringify(DEF) && <SecondaryButton onClick={() => setF(DEF)}><X className="h-4 w-4" />Clear filters</SecondaryButton>}
         <div className="ml-auto flex gap-2">
           <SecondaryButton onClick={exportCsv} disabled={!sorted.length}><FileSpreadsheet className="h-4 w-4" />CSV</SecondaryButton>
           <SecondaryButton onClick={exportImage} disabled={!sorted.length || busy}><Download className="h-4 w-4" />{busy ? "Making…" : "Image"}</SecondaryButton>

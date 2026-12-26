@@ -25,12 +25,13 @@ const subText = (s: CplSubscription | undefined) => (s ? `${s.platform} · from 
 
 /** Projects: every project on a subscription, to add, edit and remove; filter and sort. */
 export function ProjectsTable({ rows, subs, onEdit, onDelete }: { rows: CplProject[]; subs: CplSubscription[]; onEdit: (p: CplProject) => void; onDelete: (p: CplProject) => void }) {
-  const [f, setF] = useState({ q: "", platform: "", status: "", sub: "" });
-  const filtered = f.q || f.platform || f.status || f.sub;
+  const DEF = { q: "", platform: "", status: "Active", sub: "" };   // opens on Active projects
+  const [f, setF] = useState(DEF);
+  const filtered = JSON.stringify(f) !== JSON.stringify(DEF);
   const list = useMemo<Row[]>(() => {
     const q = f.q.trim().toLowerCase();
     return rows.map((p) => ({ ...p, sub: subs.find((s) => s.id === p.subscriptionId)?.activationDate ?? "" }))
-      .filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (!f.status || p.status === f.status) && (!f.sub || p.subscriptionId === f.sub));
+      .filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!f.platform || p.platform === f.platform) && (f.status === "all" || p.status === f.status) && (!f.sub || p.subscriptionId === f.sub));
   }, [rows, subs, f]);
   const { sorted, sort, by } = useSorted(list, COLS, { key: "activationDate", dir: -1 }, useCallback(tie, []));
   return (
@@ -44,10 +45,10 @@ export function ProjectsTable({ rows, subs, onEdit, onDelete }: { rows: CplProje
         <Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} ariaLabel="Filter by subscription"
           options={[{ value: "", label: "All subscriptions" }, ...subs.map((s) => ({ value: s.id, label: subText(s) }))]} />
         <Select value={f.status} onChange={(v) => setF({ ...f, status: v })} ariaLabel="Filter projects by status"
-          options={[{ value: "", label: "All statuses" }, { value: "Active", label: "Active" }, { value: "Upcoming", label: "Upcoming" }, { value: "Ended", label: "Ended" }]} />
-        {filtered && <SecondaryButton onClick={() => setF({ q: "", platform: "", status: "", sub: "" })}><X className="h-4 w-4" />Clear filters</SecondaryButton>}
+          options={[{ value: "all", label: "All statuses" }, { value: "Active", label: "Active" }, { value: "Upcoming", label: "Upcoming" }, { value: "Ended", label: "Ended" }]} />
+        {filtered && <SecondaryButton onClick={() => setF(DEF)}><X className="h-4 w-4" />Clear filters</SecondaryButton>}
       </div>
-      <p className="text-sm text-ink-muted">{sorted.length} project{sorted.length === 1 ? "" : "s"}{filtered ? ` of ${rows.length}` : ""}</p>
+      <p className="text-sm text-ink-muted">{sorted.length} project{sorted.length === 1 ? "" : "s"}{sorted.length !== rows.length ? ` of ${rows.length}` : ""}</p>
       {!sorted.length ? <EmptyState icon={IndianRupee} title="No projects match" text="Change or clear the filters." /> : (
         <Card className="overflow-x-auto">
           <table className="w-full text-left text-sm" aria-label="Projects">
