@@ -15,6 +15,7 @@ import { useApi } from "@/lib/use-api";
 import { formatDate } from "@/lib/utils";
 import { crmWhen } from "@/components/performance/crm-panel";
 import { CplUploadButton, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
+import { ListingsTable } from "@/components/cpl/listings-table";
 import type { CplProject, CplSubscription } from "@/types";
 
 type Tab = "projects" | "subscriptions";
@@ -28,7 +29,10 @@ const IconBtn = ({ label, onClick, danger, children }: { label: string; onClick:
   <button type="button" onClick={onClick} aria-label={label} className={`flex h-9 w-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface ${danger ? "hover:text-status-danger" : "hover:text-ink"}`}>{children}</button>
 );
 
-/** Cost Per Lead: platform subscriptions, the projects listed on them, and leads from the CRM master data. */
+/** Avg CPL of a subscription: (cost per project x projects used) / its leads. */
+const avgCpl = (s: CplSubscription) => (s.leads > 0 ? Math.round(((s.costPerProject * s.used) / s.leads) * 100) / 100 : null);
+
+/** Cost Per Lead: platform subscriptions, the projects listed on them (Listings), and leads from the CRM master data. */
 export default function CostPerLeadPage() {
   const { permissions } = useSession();
   const allowed = !!permissions?.cpl;
@@ -57,11 +61,11 @@ export default function CostPerLeadPage() {
 
   return (
     <div className="space-y-4 pb-20">
-      <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per project and per subscription."
+      <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
           <CplUploadButton onDone={q.reload} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
-          {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>}
+          {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add listing</PrimaryButton>}
         </div>} />
 
       {q.error ? <ErrorBanner message={q.error} onRetry={q.reload} /> : !d ? <Skeleton className="h-48" /> : <>
@@ -85,14 +89,14 @@ export default function CostPerLeadPage() {
         )}
 
         <Tabs value={tab} onChange={setTab} tabs={[
-          { value: "projects", label: "Projects", count: d.projects.length },
+          { value: "projects", label: "Listings", count: d.projects.length },
           { value: "subscriptions", label: "Subscriptions", short: "Subs", count: d.subscriptions.length },
         ]} />
 
         {tab === "subscriptions" && (!d.subscriptions.length ? <EmptyState icon={IndianRupee} title="No subscriptions yet" action={<PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>} /> : (
           <Card className="overflow-x-auto">
             <table className="w-full text-left text-sm" aria-label="Subscriptions">
-              <thead className={tableHeadCls}><tr>{["Platform", "Status", "Activation", "Ends", "Months", "Cost", "Projects", "Project validity", "Cost / project", "Leads", "CPL", ""].map((h, i) =>
+              <thead className={tableHeadCls}><tr>{["Platform", "Status", "Activation", "Ends", "Months", "Cost", "Projects", "Project validity", "Cost / project", "Leads", "Avg CPL", ""].map((h, i) =>
                 <th key={h || i} className={`whitespace-nowrap px-3 py-2.5 ${i >= 4 && i <= 10 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
               <tbody>{d.subscriptions.map((s) => (
                 <tr key={s.id} className="border-b border-surface-border last:border-0" data-sub={s.platform}>
@@ -100,35 +104,20 @@ export default function CostPerLeadPage() {
                   <td className={`${td} text-ink-muted`}>{formatDate(s.activationDate)}</td><td className={`${td} text-ink-muted`} data-end>{formatDate(s.endDate)}</td>
                   <td className={num}>{s.validityMonths}</td><td className={num}>{rupees(s.cost)}</td><td className={num} data-used>{s.used} / {s.projects}</td>
                   <td className={num}>{s.validityDays} days</td><td className={num}>{rupees(s.costPerProject)}</td><td className={num} data-leads>{s.leads}</td>
-                  <td className={`${num} font-semibold text-ink`} data-cpl>{rupees(s.cpl)}</td>
+                  <td className={`${num} font-semibold text-ink`} data-cpl>{rupees(avgCpl(s))}</td>
                   <td className="px-2 py-1.5"><div className="flex">
                     <IconBtn label={`Edit ${s.platform} subscription`} onClick={() => setEditSub(s)}><Pencil className="h-4 w-4" /></IconBtn>
                     {s.used === 0 && <IconBtn danger label={`Remove ${s.platform} subscription`} onClick={() => setDeleting({ kind: "sub", id: s.id, label: `${s.platform} subscription from ${formatDate(s.activationDate)}` })}><Trash2 className="h-4 w-4" /></IconBtn>}
                   </div></td>
                 </tr>))}</tbody>
             </table>
+            <p className="border-t border-surface-border px-3 py-2 text-xs text-ink-faint">Avg CPL = cost per project × projects used ÷ leads.</p>
           </Card>
         ))}
 
-        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No projects yet" text="Add a project: pick it from the CRM upload, its subscription and the activation date."
-          action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>} /> : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-left text-sm" aria-label="Projects">
-              <thead className={tableHeadCls}><tr>{["Project", "Platform", "Status", "Activation", "Termination", "Cost", "Leads", "CPL", ""].map((h, i) =>
-                <th key={h || i} className={`whitespace-nowrap px-3 py-2.5 ${i >= 5 && i <= 7 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-              <tbody>{d.projects.map((p) => (
-                <tr key={p.id} className="border-b border-surface-border last:border-0" data-project={p.name}>
-                  <td className={`${td} font-medium text-ink`}>{p.name}</td><td className={`${td} text-ink-muted`}>{p.platform}</td><td className={td}><Status s={p.status} /></td>
-                  <td className={`${td} text-ink-muted`} data-activation>{formatDate(p.activationDate)}</td><td className={`${td} text-ink-muted`} data-termination>{formatDate(p.terminationDate)}</td>
-                  <td className={num}>{rupees(p.cost)}</td><td className={num} data-leads>{p.leads}</td><td className={`${num} font-semibold text-ink`} data-cpl>{rupees(p.cpl)}</td>
-                  <td className="px-2 py-1.5"><div className="flex">
-                    <IconBtn label={`Edit ${p.name}`} onClick={() => setEditProject(p)}><Pencil className="h-4 w-4" /></IconBtn>
-                    <IconBtn danger label={`Remove ${p.name}`} onClick={() => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })}><Trash2 className="h-4 w-4" /></IconBtn>
-                  </div></td>
-                </tr>))}</tbody>
-            </table>
-            <p className="border-t border-surface-border px-3 py-2 text-xs text-ink-faint">Cost = subscription cost ÷ projects in the package. Leads = CRM leads with this source and project between its dates.</p>
-          </Card>
+        {tab === "projects" && (!d.projects.length ? <EmptyState icon={IndianRupee} title="No listings yet" text="Add a listing: pick the project from the CRM upload, its subscription and the activation date."
+          action={<PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add listing</PrimaryButton>} /> : (
+          <ListingsTable rows={d.projects} onEdit={setEditProject} onDelete={(p) => setDeleting({ kind: "project", id: p.id, label: `${p.name} (${p.platform})` })} />
         ))}
       </>}
 
