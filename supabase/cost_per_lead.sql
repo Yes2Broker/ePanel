@@ -3,7 +3,7 @@
 --   * Subscriptions: one row per platform package (platform = a "Source" in Lists).
 --   * Projects: a project listed on a platform. The user picks the name (from the CRM upload),
 --     the subscription and the activation date (default today, inside the subscription):
---       termination = activation + "validity of project (days)" - 1, never after the
+--       termination = activation + "validity of project (days)" (8 Dec + 30 = 7 Jan), never after the
 --                     subscription ends.
 --   * Leads: counts from the CRM master data upload (Source, Project, Created Date only;
 --     no names, phone numbers or emails are ever sent or stored).
@@ -161,7 +161,7 @@ language sql immutable as $$ select case when coalesce(p_leads, 0) > 0 then roun
 
 -- Termination date of a project that starts on p_start under subscription s.
 create or replace function private.cpl_project_end(s public.cpl_subscriptions, p_start date) returns date
-language sql immutable as $$ select least(p_start + s.project_validity_days - 1, private.cpl_sub_end(s)) $$;
+language sql immutable as $$ select least(p_start + s.project_validity_days, private.cpl_sub_end(s)) $$;
 
 -- ---------------------------------------------------------------------------
 -- Read everything for the page
@@ -378,6 +378,11 @@ begin
 end $$;
 
 do $$ begin perform private.cpl_resolve(); end $$;   -- rows uploaded before these columns existed
+
+-- Termination dates follow the rule above (projects saved with the earlier "- 1 day" rule move one day).
+update cpl_projects p set termination_date = greatest(p.activation_date, private.cpl_project_end(s, p.activation_date))
+from cpl_subscriptions s
+where s.id = p.subscription_id and p.termination_date <> greatest(p.activation_date, private.cpl_project_end(s, p.activation_date));
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 do $$

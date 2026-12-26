@@ -38,7 +38,7 @@ begin
 
   -- 3. Projects: name + subscription + activation date (picked); termination from the subscription.
   pr := public.cpl_project_save(tok, null, '  Alpha   Heights ', s1, d);
-  if not (select activation_date = d and termination_date = d + 29 and name = 'Alpha Heights' from cpl_projects where id = pr) then fails := fails || ' dates-running'; end if;
+  if not (select activation_date = d and termination_date = d + 30 and name = 'Alpha Heights' from cpl_projects where id = pr) then fails := fails || ' dates-running'; end if;
   pr2 := public.cpl_project_save(tok_emp, null, 'Beta Towers', s2, d + 5);   -- termination capped at the subscription end
   if not (select activation_date = d + 5 and termination_date = (d + 5 + interval '1 month' - interval '1 day')::date from cpl_projects where id = pr2) then
     fails := fails || ' dates-capped'; end if;
@@ -50,7 +50,7 @@ begin
   begin perform public.cpl_project_save(tok, null, '   ', s1, d); fails := fails || ' blank-name'; exception when sqlstate '22023' then null; end;
   -- Back-dated activation is allowed (inside the subscription); then moved back to today.
   perform public.cpl_project_save(tok, pr, 'Alpha Heights', s1, d - 3);
-  if not (select activation_date = d - 3 and termination_date = d + 26 from cpl_projects where id = pr) then fails := fails || ' backdate'; end if;
+  if not (select activation_date = d - 3 and termination_date = d + 27 from cpl_projects where id = pr) then fails := fails || ' backdate'; end if;
   perform public.cpl_project_save(tok, pr, 'Alpha Heights', s1, d);
 
   -- 4. CRM counts: project = platform + name (any spacing / case) + inside its dates.
@@ -79,7 +79,7 @@ begin
   begin perform public.cpl_subscription_save(tok, s2, jsonb_build_object('sourceId', p2, 'cost', 3000, 'projects', 0, 'validityDays', 60, 'activationDate', d + 5, 'validityMonths', 1));
         fails := fails || ' shrink'; exception when sqlstate '22023' then null; end;
   perform public.cpl_subscription_save(tok, s1, jsonb_build_object('sourceId', p1, 'cost', 10000, 'projects', 5, 'validityDays', 10, 'activationDate', d + 2, 'validityMonths', 3));
-  if not (select activation_date = d + 2 and termination_date = d + 11 from cpl_projects where id = pr) then fails := fails || ' follow-dates'; end if;
+  if not (select activation_date = d + 2 and termination_date = d + 12 from cpl_projects where id = pr) then fails := fails || ' follow-dates'; end if;
   begin perform public.cpl_subscription_save(tok, s1, jsonb_build_object('sourceId', p3, 'cost', 1, 'projects', 5, 'validityDays', 10, 'activationDate', d, 'validityMonths', 3));
         fails := fails || ' platform-change'; exception when sqlstate '22023' then null; end;
   begin perform public.cpl_subscription_delete(tok, s1); fails := fails || ' delete-with-projects'; exception when sqlstate '22023' then null; end;

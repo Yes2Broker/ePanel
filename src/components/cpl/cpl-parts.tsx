@@ -25,7 +25,7 @@ export function subEnd(activation: string, months: number) {
 
 /** Termination date of a project starting on `activation` (same as private.cpl_project_end). */
 export function projectEnd(sub: CplSubscription, activation: string) {
-  const end = addDays(activation, sub.validityDays - 1);
+  const end = addDays(activation, sub.validityDays);
   return end < sub.endDate ? end : sub.endDate;
 }
 
