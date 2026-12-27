@@ -30,10 +30,14 @@ begin
   begin perform public.meeting_start(t_host, 'host-session-1'); fails := fails || ' start-without-permission'; exception when insufficient_privilege then null; end;
   insert into employee_permissions values ('TST961', 'meetingHost', true);
 
-  -- A joins before the host: no host yet; offers can't be sent.
+  -- Nobody joins before the host starts. Admin can host too.
+  begin perform public.meeting_join(t_a, 'a-session-0001'); fails := fails || ' join-before-start'; exception when invalid_parameter_value then null; end;
+  if not (public.meeting_state(t_adm, null, 0) -> 'me' ->> 'isHost')::boolean then fails := fails || ' admin-host'; end if;
+  if (public.meeting_state(t_b, null, 0) -> 'me' ->> 'isHost')::boolean then fails := fails || ' b-not-host'; end if;
+  perform public.meeting_start(t_host, 'host-session-1');
   r := public.meeting_join(t_a, 'a-session-0001');
   if r -> 'roster' <> 'null'::jsonb then fails := fails || ' roster-for-guest'; end if;
-  r := public.meeting_start(t_host, 'host-session-1');
+  r := public.meeting_state(t_host, 'host-session-1', 0);
   if not (r -> 'me' ->> 'isHost')::boolean or not (r -> 'host' ->> 'live')::boolean then fails := fails || ' host-live'; end if;
   x := (select v from jsonb_array_elements(r -> 'roster') v where v ->> 'id' = 'TST962');
   if not (x ->> 'joined')::boolean or x ->> 'session' <> 'a-session-0001' or x -> 'groups' <> '["Yes2Broker"]'::jsonb then fails := fails || ' roster-a'; end if;

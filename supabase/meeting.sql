@@ -115,7 +115,8 @@ revoke all on meetings, meeting_presence, meeting_signals, meeting_answers from 
 -- ---------------------------------------------------------------------------
 create or replace function private.meeting_is_host(e public.employees) returns boolean
 language sql stable set search_path = public, private as $$
-  select e.status = 'Active' and coalesce((private.permissions_json(e) ->> 'meetingHost')::boolean, false)
+  -- Admin always; anyone else with the "Morning Meeting – host" permission.
+  select e.status = 'Active' and (e.role = 'Admin' or coalesce((private.permissions_json(e) ->> 'meetingHost')::boolean, false))
 $$;
 
 -- Host or Admin: answers, MoM.
@@ -202,6 +203,10 @@ declare
   v_today date := private.today();
 begin
   if coalesce(length(p_session), 0) not between 8 and 64 then raise exception 'Bad session.' using errcode = '22023'; end if;
+  -- Only once the host (Admin or a meeting host) has started today's meeting.
+  if not exists (select 1 from meetings where meeting_date = v_today and host_id is not null and ended_at is null) then
+    raise exception 'The meeting hasn''t started yet. Wait for the host to start it.' using errcode = '22023';
+  end if;
   insert into meeting_presence (meeting_date, employee_id, session) values (v_today, me.id, p_session)
   on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null;
   return public.meeting_state(p_token, p_session, null);
@@ -251,6 +256,15 @@ declare
 begin
   if not private.meeting_can_see(me) then raise exception 'Only the meeting host and Admin can see this.' using errcode = '42501'; end if;
   return me;
+end $$;
+
+-- A Daily Report for the host's side panel (host + Admin), the same view as the report popup.
+create or replace function public.meeting_report(p_token text, p_report_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, private as $$
+begin
+  perform private.meeting_require_see(p_token);
+  if not exists (select 1 from sales_reports where id = p_report_id) then raise exception 'Report not found.' using errcode = 'P0002'; end if;
+  return private.report_detail(p_report_id) || jsonb_build_object('canEdit', false);
 end $$;
 
 -- Everyone working today, once a day: "join the morning meeting".
@@ -444,7 +458,7 @@ begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('meeting_state','meeting_join','meeting_leave','meeting_signal','meeting_start','meeting_end',
-      'meeting_spotlight','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_settings_get','meeting_settings_save','meeting_session_ok')
+      'meeting_spotlight','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_settings_get','meeting_settings_save','meeting_session_ok','meeting_report')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

@@ -25,6 +25,8 @@ export default function MeetingPage() {
   const q = useApi(() => api.meetingState(null, 0), []);
   const params = useSearchParams(), router = useRouter(), pathname = usePathname();
   const s = q.data;
+  // Admin / a host can also join someone else's meeting as a participant.
+  const [asGuest, setAsGuest] = useState(false);
   const isAdmin = user?.role === "Admin";
   const tabs = [
     { value: "meeting" as Tab, label: "Meeting" },
@@ -43,7 +45,10 @@ export default function MeetingPage() {
         <>
           {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
           {/* Stays mounted on the other tabs, so the meeting keeps running while the host checks the MoM. */}
-          <div hidden={tab !== "meeting"}>{s.me.isHost ? <HostRoom initial={s} /> : <GuestRoom initial={s} />}</div>
+          <div hidden={tab !== "meeting"}>
+            {s.me.isHost && !asGuest ? <HostRoom initial={s} onJoinAsGuest={() => setAsGuest(true)} />
+              : <GuestRoom initial={s} onHost={s.me.isHost ? () => setAsGuest(false) : undefined} />}
+          </div>
           {tab === "mom" && <MomTab today={s.today} />}
           {tab === "settings" && isAdmin && <SettingsTab />}
         </>

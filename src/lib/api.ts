@@ -150,6 +150,7 @@ export const api = {
   meetingEnd: () => rpc<void>("meeting_end"),
   meetingSpotlight: (employeeId: string | null) => rpc<void>("meeting_spotlight", { p_emp: employeeId }),
   meetingPerson: (employeeId: string, date: string) => rpc<MeetingPerson>("meeting_person", { p_emp: employeeId, p_date: date }),
+  meetingReport: (reportId: string) => rpc<SalesReportDetail>("meeting_report", { p_report_id: reportId }),
   meetingAnswerSave: (date: string, employeeId: string, data: Record<string, string>) => rpc<void>("meeting_answer_save", { p_date: date, p_emp: employeeId, p_data: data }),
   meetingMom: (date: string) => rpc<MeetingMom>("meeting_mom", { p_date: date }),
   meetingNotesSave: (date: string, notes: string) => rpc<void>("meeting_notes_save", { p_date: date, p_notes: notes }),

@@ -13,7 +13,7 @@ import { useApi } from "@/lib/use-api";
 import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import type { MeetingMom } from "@/types";
-import { PersonPanel, groupOrder } from "@/components/meeting/meeting-parts";
+import { PersonSidebar, groupOrder } from "@/components/meeting/meeting-parts";
 
 const csvCell = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
@@ -21,6 +21,7 @@ const csvCell = (v: unknown) => { const s = v == null ? "" : String(v); return /
 export function MomTab({ today }: { today: string }) {
   const [date, setDate] = useState(today);
   const [person, setPerson] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
   const q = useApi(() => api.meetingMom(date), [date]);
   const d = q.data;
 
@@ -35,7 +36,9 @@ export function MomTab({ today }: { today: string }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+      {person && <PersonSidebar employeeId={person} date={date} collapsed={collapsed} onCollapse={setCollapsed} onClose={() => setPerson(null)} onSaved={q.reload} />}
+    <div className="min-w-0 flex-1 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {/* draft-exempt: the day picker is a filter */}
         <DatePicker ariaLabel="Meeting date" value={date} max={today} onChange={(v) => v && setDate(v)} />
@@ -62,7 +65,7 @@ export function MomTab({ today }: { today: string }) {
                 </tr></thead>
                 <tbody className="divide-y divide-surface-border">
                   {[...d.people].sort((a, b) => groupOrder(a.groups[0] ?? "Other", b.groups[0] ?? "Other") || a.name.localeCompare(b.name)).map((p) => (
-                    <tr key={p.id} className="cursor-pointer align-top hover:bg-surface/60" onClick={() => setPerson(p.id)} data-mom-row={p.name}>
+                    <tr key={p.id} className="cursor-pointer align-top hover:bg-surface/60" onClick={() => { setPerson(p.id); setCollapsed(false); }} data-mom-row={p.name}>
                       <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}</span></td>
                       <td className="whitespace-nowrap px-3 py-2">{p.joinedAt ? new Date(p.joinedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : <span className={p.off ? "text-ink-faint" : "text-status-danger"}>{p.off ?? "Missed"}</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{p.answers?.visits_today ?? "-"}</td>
@@ -77,7 +80,7 @@ export function MomTab({ today }: { today: string }) {
           )}
         </>
       )}
-      {person && <PersonPanel employeeId={person} date={date} onClose={() => setPerson(null)} onSaved={q.reload} />}
+    </div>
     </div>
   );
 }
