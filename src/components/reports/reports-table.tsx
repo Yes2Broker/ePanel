@@ -1,11 +1,11 @@
 "use client";
-// draft-exempt: month and filters only.
+// draft-exempt: month and filters only (and the one-pick "Change to Sole Selling" dialog).
 
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import { FiledLate } from "@/components/reports/filed-late";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Clock, Eye, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, Clock, Eye, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { DatePicker, MonthField, Select } from "@/components/ui/pickers";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
@@ -69,9 +69,9 @@ export function NewReportButton({ options }: { options: ReportOption[] }) {
 
 const iconBtn = "flex h-9 w-9 items-center justify-center rounded-lg text-ink-faint hover:bg-surface hover:text-ink-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
-/** View · Edit · History (· Delete for Admin) for one report. */
-function Actions({ r, canEdit, canDelete, onView, onHistory, onDelete, big }: {
-  r: SalesReportRow; canEdit: boolean; canDelete: boolean; onView: () => void; onHistory: () => void; onDelete: () => void; big?: boolean;
+/** View · Edit · History (· Change to Sole Selling · Delete for Admin) for one report. */
+function Actions({ r, canEdit, canDelete, onView, onHistory, onDelete, onConvert, big }: {
+  r: SalesReportRow; canEdit: boolean; canDelete: boolean; onView: () => void; onHistory: () => void; onDelete: () => void; onConvert: () => void; big?: boolean;
 }) {
   const cls = cn(iconBtn, big && "h-11 w-11");
   return (
@@ -83,6 +83,9 @@ function Actions({ r, canEdit, canDelete, onView, onHistory, onDelete, big }: {
         <span title={EDIT_CLOSED}><button disabled className={cls} aria-label={EDIT_CLOSED}><Pencil className="h-4 w-4" /></button></span>
       )}
       <button onClick={onHistory} className={cls} title="History" aria-label={`History of ${r.title}, ${formatDate(r.date)}`}><Clock className="h-4 w-4" /></button>
+      {canDelete && r.type === "Normal" && (
+        <button onClick={onConvert} className={cls} title="Change to Sole Selling" aria-label={`Change ${r.title}, ${formatDate(r.date)} to Sole Selling`}><ArrowRightLeft className="h-4 w-4" /></button>
+      )}
       {canDelete && (
         <button onClick={onDelete} className={cn(cls, "hover:text-status-danger")} title="Delete" aria-label={`Delete ${r.title}, ${formatDate(r.date)}`}><Trash2 className="h-4 w-4" /></button>
       )}
@@ -109,6 +112,9 @@ export function ReportsTable({ manager }: { manager: boolean }) {
   const [viewId, setViewId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SalesReportRow | null>(null);
+  const [converting, setConverting] = useState<SalesReportRow | null>(null);
+  const [convProject, setConvProject] = useState("");
+  const [convAccess, setConvAccess] = useState(true);
   const [busy, setBusy] = useState(false);
   const [fileOpen, setFileOpen] = useState(false);
 
@@ -138,6 +144,24 @@ export function ReportsTable({ manager }: { manager: boolean }) {
       setBusy(false);
     }
   };
+
+  const openConvert = (r: SalesReportRow) => { setConverting(r); setConvProject(""); setConvAccess(true); };
+  const doConvert = async () => {
+    if (!converting) return;
+    if (!convProject) return toast("Pick the project.", "error");
+    setBusy(true);
+    try {
+      const row = await api.convertSalesReport(converting.id, convProject, convAccess);
+      toast(`Changed to ${row.title}.`);
+      setConverting(null);
+      list.reload();
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const activeProjects = (projects.data ?? []).filter((p) => p.status === "Active");
 
   const cols = ["Date", ...(manager ? ["Name"] : []), "Report", "Leads", "Calls", "Visits done", "Tokens", ...(manager ? ["Submitted at"] : []), ""];
   return (
@@ -190,7 +214,7 @@ export function ReportsTable({ manager }: { manager: boolean }) {
                 <p className="mt-1 text-xs text-ink-muted">Leads {r.leads} · Calls {r.calls} · Visits done {r.done} · Tokens {r.tokens}</p>
                 {manager && <p className="text-xs text-ink-faint">Submitted {formatDateTime(r.submittedAt)}</p>}
                 <div className="-mb-1 mt-1">
-                  <Actions r={r} big canEdit={canEdit(r)} canDelete={isAdmin && manager} onView={() => setViewId(r.id)} onHistory={() => setHistoryId(r.id)} onDelete={() => setDeleting(r)} />
+                  <Actions r={r} big canEdit={canEdit(r)} canDelete={isAdmin && manager} onView={() => setViewId(r.id)} onHistory={() => setHistoryId(r.id)} onDelete={() => setDeleting(r)} onConvert={() => openConvert(r)} />
                 </div>
               </Card>
             ))}
@@ -213,7 +237,7 @@ export function ReportsTable({ manager }: { manager: boolean }) {
                     <td className="px-3 py-2 text-right">{r.done}</td>
                     <td className="px-3 py-2 text-right">{r.tokens}</td>
                     {manager && <td className="whitespace-nowrap px-3 py-2 text-ink-muted">{formatDateTime(r.submittedAt)}</td>}
-                    <td className="px-2 py-1"><Actions r={r} canEdit={canEdit(r)} canDelete={isAdmin && manager} onView={() => setViewId(r.id)} onHistory={() => setHistoryId(r.id)} onDelete={() => setDeleting(r)} /></td>
+                    <td className="px-2 py-1"><Actions r={r} canEdit={canEdit(r)} canDelete={isAdmin && manager} onView={() => setViewId(r.id)} onHistory={() => setHistoryId(r.id)} onDelete={() => setDeleting(r)} onConvert={() => openConvert(r)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -235,6 +259,25 @@ export function ReportsTable({ manager }: { manager: boolean }) {
             It disappears from every list, total and the daily email, but stays in the database and its history.
             This also removes the visits booked and actions done in this report (and its walk-ins and hot client changes). To bring it back, file that day again.
           </p>
+        )}
+      </Modal>
+      <Modal open={!!converting} onClose={() => setConverting(null)} title="Change to Sole Selling" size="sm"
+        footer={<div className="grid grid-cols-2 gap-2">
+          <SecondaryButton className="justify-center" onClick={() => setConverting(null)}>Cancel</SecondaryButton>
+          <PrimaryButton className="justify-center" disabled={busy || !convProject} onClick={doConvert}>{busy ? "Changing…" : "Change"}</PrimaryButton>
+        </div>}>
+        {converting && (
+          <div className="space-y-3 text-sm">
+            <p className="text-ink-muted"><b className="font-medium text-ink">{converting.employeeName}</b> · Normal report · {formatDate(converting.date, { weekday: true })}.
+              It becomes that project&apos;s Sole Selling report with the same numbers. Visits booked in it move too. It shows in the report&apos;s history.</p>
+            <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Sole Selling project</span>
+              <Select variant="field" className="w-full" ariaLabel="Sole Selling project" value={convProject} onChange={setConvProject} placeholder="Choose"
+                options={activeProjects.map((p) => ({ value: p.id, label: p.name }))} /></div>
+            <label className="flex items-start gap-2 text-ink">
+              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={convAccess} onChange={(e) => setConvAccess(e.target.checked)} />
+              <span>Also give {converting.employeeName} Sole Selling access to this project</span>
+            </label>
+          </div>
         )}
       </Modal>
       {manager && <FileForSomeone open={fileOpen} onClose={() => setFileOpen(false)} employees={people.data ?? []} projects={projects.data ?? []} />}

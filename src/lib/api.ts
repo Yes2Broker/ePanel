@@ -60,7 +60,7 @@ function rpc<T>(fn: string, args: Record<string, unknown> = {}, withToken = true
 // the pushes at once (the every-30-minute cron is only the backup).
 const NOTIFIES = new Set([
   "leave_apply", "leave_decide", "leave_cancel", "att_set_day", "att_import", "att_delete_upload", "att_mark_checked",
-  "save_sales_report", "save_sales_report_hot", "delete_sales_report", "notify_test",
+  "save_sales_report", "save_sales_report_hot", "delete_sales_report", "convert_sales_report", "notify_test",
 ]);
 
 function sendPushesNow() {
@@ -241,6 +241,8 @@ export const api = {
   getReportEmailTime: () => rpc<string>("get_report_email_time"),
   setReportEmailTime: (time: string) => rpc<string>("set_report_email_time", { p_time: time }),
   deleteSalesReport: (id: string) => rpc<void>("delete_sales_report", { p_report_id: id }),
+  convertSalesReport: (id: string, projectId: string, giveAccess: boolean) =>
+    rpc<SalesReportRow>("convert_sales_report", { p_report_id: id, p_project_id: projectId, p_give_access: giveAccess }),
   listEmployeeAliases: () => rpc<{ alias: string; employeeId: string }[]>("list_employee_aliases"),
   importReports: (data: unknown) => rpc<Record<string, number>>("import_reports", { p_data: data }),
 
