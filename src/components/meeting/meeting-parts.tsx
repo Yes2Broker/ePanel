@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Check, ChevronDown, ClipboardList, FileText, History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { inputCls } from "@/components/ui/modal";
 import { PrimaryButton } from "@/components/ui/button";
@@ -12,24 +12,6 @@ import { useApi } from "@/lib/use-api";
 import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { cn, formatDate, initials } from "@/lib/utils";
 import type { MeetingAnswers, MeetingPerson } from "@/types";
-
-/** A <video> showing a stream (muted for your own camera). */
-export function VideoBox({ stream, muted, mirror, label, className, children }: {
-  stream: MediaStream | null; muted?: boolean; mirror?: boolean; label?: string; className?: string; children?: React.ReactNode;
-}) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const v = ref.current;
-    if (v && v.srcObject !== stream) { v.srcObject = stream; if (stream) v.play().catch(() => {}); }
-  }, [stream]);
-  return (
-    <div className={cn("relative overflow-hidden rounded-2xl bg-[#16161a]", className)}>
-      <video ref={ref} autoPlay playsInline muted={muted} className={cn("h-full w-full object-cover", mirror && "-scale-x-100")} />
-      {label && <span className="absolute bottom-2 left-2 max-w-[85%] truncate rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-medium text-white">{label}</span>}
-      {children}
-    </div>
-  );
-}
 
 /** Yes2Broker first, then each Sole Selling project, then Other. */
 export function groupOrder(a: string, b: string) {

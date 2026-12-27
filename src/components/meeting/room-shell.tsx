@@ -1,9 +1,9 @@
 "use client";
 // draft-exempt: the employee search box is a filter.
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ChevronDown, FileText, Hand, Maximize2, Mic, Minimize2, Search } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, FileText, Search } from "lucide-react";
 import { time12 } from "@/lib/report-format";
 import { cn, formatDate, initials } from "@/lib/utils";
 import type { MeetingRosterRow, MeetingState } from "@/types";
@@ -15,33 +15,6 @@ export const room = {
   panel: "bg-[#222328]",
   line: "border-white/10",
 };
-
-export const ctrlBtn = "flex h-12 w-12 items-center justify-center rounded-full transition-colors disabled:opacity-40";
-export const ctrlOn = "bg-[#3a3b42] text-white hover:bg-[#4a4b53]";
-export const ctrlOff = "bg-[#ea4335] text-white hover:bg-[#d93025]";
-
-/** The browser's real full screen for the whole room (the room already fills the window). */
-export function useRoomFullscreen() {
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    const on = () => setFull(!!document.fullscreenElement);
-    document.addEventListener("fullscreenchange", on);
-    return () => document.removeEventListener("fullscreenchange", on);
-  }, []);
-  const toggle = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void document.documentElement.requestFullscreen?.().catch(() => {});
-  }, []);
-  return { full, toggle };
-}
-
-export function FullscreenCtrl({ full, onClick }: { full: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} className={cn(ctrlBtn, ctrlOn)}>
-      {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
-    </button>
-  );
-}
 
 /** Top bar: back to the panel, the meeting, live dot, MoM for host / Admin. */
 export function RoomTopBar({ state, live, children }: { state: MeetingState; live: boolean; children?: React.ReactNode }) {
@@ -55,7 +28,7 @@ export function RoomTopBar({ state, live, children }: { state: MeetingState; liv
           Morning Meeting
           {live && <span className="inline-flex items-center gap-1 rounded-full bg-[#ea4335] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide" data-live>Live</span>}
         </p>
-        <p className="truncate text-xs text-white/55">{formatDate(state.today, { weekday: true })} · {time12(state.time)}{live ? ` · ${state.joinedCount} in the meeting` : ""}</p>
+        <p className="truncate text-xs text-white/55">{formatDate(state.today, { weekday: true })} · {time12(state.time)}{live ? ` · ${state.joinedCount} joined` : ""}</p>
       </div>
       {children}
       {state.me.canSee && (
@@ -67,7 +40,7 @@ export function RoomTopBar({ state, live, children }: { state: MeetingState; liv
   );
 }
 
-function PersonRow({ r, selected, onPick, hand }: { r: MeetingRosterRow; selected: boolean; onPick: (id: string) => void; hand: number }) {
+function PersonRow({ r, selected, onPick }: { r: MeetingRosterRow; selected: boolean; onPick: (id: string) => void }) {
   return (
     <li>
       <button type="button" onClick={() => onPick(r.id)} data-person={r.name} data-joined={r.joined ? "" : undefined}
@@ -78,8 +51,6 @@ function PersonRow({ r, selected, onPick, hand }: { r: MeetingRosterRow; selecte
           <span className={cn("absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#222328]", r.joined ? "bg-[#34a853]" : "bg-[#5f6368]")} />
         </span>
         <span className="min-w-0 flex-1 truncate">{r.name}</span>
-        {hand > 0 && <span className="flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-[#fbbc04] px-1.5 text-[11px] font-bold text-[#17181c]" aria-label={`Hand raised, number ${hand}`}><Hand className="h-3 w-3" />{hand}</span>}
-        {r.mic && <Mic className="h-4 w-4 shrink-0 text-[#81c995]" aria-label="Mic on" />}
         {r.off && !r.joined && <span className="shrink-0 text-[11px] text-white/40">{r.off}</span>}
         {r.answered && <Check className="h-4 w-4 shrink-0 text-[#34a853]" aria-label="Answers saved" />}
       </button>
@@ -91,7 +62,7 @@ function PersonRow({ r, selected, onPick, hand }: { r: MeetingRosterRow; selecte
  * Left column: every employee, by group (Yes2Broker, then each project), joined first.
  * Each group folds.
  */
-export function EmployeeList({ roster, selected, onPick, handNo }: { roster: MeetingRosterRow[]; selected: string | null; onPick: (id: string) => void; handNo: (id: string) => number }) {
+export function EmployeeList({ roster, selected, onPick }: { roster: MeetingRosterRow[]; selected: string | null; onPick: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setClosed((c) => ({ ...c, [k]: !c[k] }));
@@ -126,8 +97,8 @@ export function EmployeeList({ roster, selected, onPick, handNo }: { roster: Mee
               </button>
               {open && (
                 <>
-                  <ul>{inRoom.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} hand={handNo(r.id)} />)}</ul>
-                  <ul>{out.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} hand={0} />)}</ul>
+                  <ul>{inRoom.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} />)}</ul>
+                  <ul>{out.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} />)}</ul>
                 </>
               )}
             </div>

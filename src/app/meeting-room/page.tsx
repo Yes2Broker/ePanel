@@ -1,20 +1,16 @@
 "use client";
 // draft-exempt: no inputs here; answers keep drafts in RoomPersonDetails.
 
-import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useRequireSession } from "@/context/session-context";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import { GuestRoom } from "@/components/meeting/guest-room";
-import { HostRoom } from "@/components/meeting/host-room";
+import { MeetRoom } from "@/components/meeting/meet-room";
 
 /** Morning Meeting room: its own full page, outside the panel's menu and header. */
 export default function MeetingRoomPage() {
   const { user, loading } = useRequireSession();
   const q = useApi(() => (user ? api.meetingState(null, 0) : Promise.resolve(null)), [user?.id]);
-  // Admin / a host can also join someone else's meeting as a participant.
-  const [asGuest, setAsGuest] = useState(false);
   const s = q.data;
   if (loading || !user || !s) {
     return (
@@ -24,7 +20,5 @@ export default function MeetingRoomPage() {
       </div>
     );
   }
-  return s.me.isHost && !asGuest
-    ? <HostRoom initial={s} onJoinAsGuest={() => setAsGuest(true)} />
-    : <GuestRoom initial={s} onHost={s.me.isHost ? () => setAsGuest(false) : undefined} />;
+  return <MeetRoom initial={s} />;
 }

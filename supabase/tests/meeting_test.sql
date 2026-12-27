@@ -102,13 +102,18 @@ begin
   begin perform public.meeting_person(t_a, 'TST963', private.today()); fails := fails || ' other-person'; exception when insufficient_privilege then null; end;
 
   -- Settings: Admin only, half-hour steps.
-  begin perform public.meeting_settings_save(t_host, '10:00', true); fails := fails || ' host-settings'; exception when insufficient_privilege then null; end;
-  begin perform public.meeting_settings_save(t_adm, '10:15', true); fails := fails || ' bad-time'; exception when others then null; end;
-  perform public.meeting_settings_save(t_adm, '09:30', true);
+  begin perform public.meeting_settings_save(t_host, '10:00', true, null); fails := fails || ' host-settings'; exception when insufficient_privilege then null; end;
+  begin perform public.meeting_settings_save(t_adm, '10:15', true, null); fails := fails || ' bad-time'; exception when others then null; end;
+  begin perform public.meeting_settings_save(t_adm, '09:30', true, 'https://evil.example/x'); fails := fails || ' bad-link'; exception when others then null; end;
+  perform public.meeting_settings_save(t_adm, '09:30', true, 'https://meet.google.com/abc-defg-hij');
   if public.meeting_settings_get(t_a) ->> 'time' <> '09:30' then fails := fails || ' settings'; end if;
+  if public.meeting_state(t_a, null, 0) ->> 'link' <> 'https://meet.google.com/abc-defg-hij' then fails := fails || ' link'; end if;
+  perform public.meeting_settings_save(t_adm, '09:30', true, null);   -- null keeps the link
+  if public.meeting_settings_get(t_a) ->> 'link' <> 'https://meet.google.com/abc-defg-hij' then fails := fails || ' link-kept'; end if;
 
   perform public.meeting_end(t_host);
   if not (public.meeting_state(t_a, null, 0) -> 'host' ->> 'ended')::boolean then fails := fails || ' ended'; end if;
+  delete from app_settings where key = 'meeting_link';
 
   if fails <> '' then raise exception 'meeting_test: FAILED:%', fails; end if;
   raise notice 'meeting_test: PASSED';

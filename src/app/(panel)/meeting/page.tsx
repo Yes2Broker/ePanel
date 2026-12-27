@@ -1,10 +1,13 @@
 "use client";
-// draft-exempt: the settings pickers save on pick; answers and MoM notes keep drafts (meeting-parts.tsx, mom.tsx).
+// The settings pickers save on pick; the Meet link, answers and MoM notes keep drafts.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Video } from "lucide-react";
+import { inputCls } from "@/components/ui/modal";
+import { PrimaryButton } from "@/components/ui/button";
+import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/pickers";
 import { ErrorBanner, PageHeader, Skeleton, Tabs } from "@/components/ui/page";
@@ -51,16 +54,34 @@ function SettingsTab() {
   const toast = useToast();
   const q = useApi(() => api.meetingSettingsGet(), []);
   const [saving, setSaving] = useState(false);
-  const save = async (time: string, on: boolean) => {
+  const [link, setLink] = useState("");
+  const loaded = q.data?.link;
+  useEffect(() => { if (loaded !== undefined) setLink(loaded); }, [loaded]);
+  const draft = useDraftFields(q.data ? "meeting-settings:link" : null, { link: [link, setLink] });
+  const save = async (time: string, on: boolean, newLink: string | null = null) => {
     setSaving(true);
-    try { await api.meetingSettingsSave(time, on); toast("Meeting settings saved."); q.reload(); } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
+    try {
+      await api.meetingSettingsSave(time, on, newLink);
+      if (newLink !== null) draft.clear();
+      toast("Meeting settings saved."); q.reload();
+    } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   if (!q.data) return <Skeleton className="h-40" />;
   const { time, on } = q.data;
   return (
     <Card className="max-w-lg space-y-4 p-5">
       <div className="flex items-start gap-3"><Video className="mt-0.5 h-5 w-5 text-brand" />
-        <p className="text-sm text-ink-muted">At this time everyone working that day (not on weekly off or leave) gets a notification to join. The host can also start earlier: that notifies everyone at once.</p></div>
+        <p className="text-sm text-ink-muted">The call runs in Google Meet. At the meeting time everyone working that day (not on weekly off or leave) gets a notification to join. The host can also start earlier: that notifies everyone at once.</p></div>
+      <DraftForm draft={draft}>
+        <form onSubmit={(e) => { e.preventDefault(); void save(time, on, link.trim()); }} className="space-y-2">
+          <label htmlFor="meet-link" className="block text-xs font-medium text-ink-muted">Google Meet link</label>
+          <div className="flex gap-2">
+            <input id="meet-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" inputMode="url" className={inputCls} />
+            <PrimaryButton type="submit" disabled={saving || link.trim() === (q.data.link ?? "")}>Save</PrimaryButton>
+          </div>
+          <p className="text-xs text-ink-faint">Use the same link every day: in Google Meet, New meeting, then &quot;Create a meeting for later&quot;. Free Google accounts end group calls after 60 minutes.</p>
+        </form>
+      </DraftForm>
       <div><span className="mb-1.5 block text-xs font-medium text-ink-muted">Meeting time</span>
         <Select variant="field" className="w-full" ariaLabel="Meeting time" value={time} disabled={saving} onChange={(v) => save(v, on)}
           options={TIMES.map((t) => ({ value: t, label: time12(t) }))} /></div>

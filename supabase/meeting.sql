@@ -147,8 +147,9 @@ language sql stable set search_path = public, private as $$
     null) as g from p) x
 $$;
 
+-- The video call runs in Google Meet: "joined" = pressed Join today (and didn't leave).
 create or replace function private.meeting_live(p public.meeting_presence) returns boolean
-language sql stable as $$ select p.left_at is null and p.session is not null and p.last_seen_at > now() - interval '15 seconds' $$;
+language sql stable as $$ select p.left_at is null $$;
 
 -- Site visits due today (pending, today's date or rescheduled to today).
 create or replace function private.meeting_visits_due(p_emp text, p_day date) returns int
@@ -180,7 +181,9 @@ begin
     select 1 from meeting_presence p where p.meeting_date = v_today and p.employee_id = m.host_id and p.session = m.host_session and private.meeting_live(p));
   return jsonb_build_object(
     'today', v_today, 'time', private.meeting_setting('meeting_time', '10:00'),
+    'link', nullif(private.meeting_setting('meeting_link', ''), ''),
     'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me),
+            'joined', exists (select 1 from meeting_presence p where p.meeting_date = v_today and p.employee_id = me.id and p.left_at is null),
             'handAt', (select hand_at from meeting_presence where meeting_date = v_today and employee_id = me.id)),
     'muteAllAt', m.mute_all_at,
     'host', case when m.host_id is null then null else jsonb_build_object('id', m.host_id, 'name', (select name from employees where id = m.host_id),
@@ -349,7 +352,7 @@ declare
 begin
   if private.meeting_setting('meeting_on', 'true') <> 'true' then return 0; end if;
   if v_slot <> private.meeting_setting('meeting_time', '10:00') then return 0; end if;
-  return private.meeting_notify_all('Morning meeting', 'The morning meeting is starting. Tap to join with camera and microphone.');
+  return private.meeting_notify_all('Morning meeting', 'The morning meeting is starting. Tap to join the Google Meet.');
 end $$;
 
 -- Start (or take over) today's meeting from this browser. Notifies everyone if not yet done today.
@@ -365,7 +368,7 @@ begin
     started_at = coalesce(meetings.started_at, excluded.started_at), ended_at = null, spotlight_id = null;
   insert into meeting_presence (meeting_date, employee_id, session) values (v_today, me.id, p_session)
   on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null;
-  perform private.meeting_notify_all('Morning meeting', format('%s started the morning meeting. Tap to join with camera and microphone.', me.name));
+  perform private.meeting_notify_all('Morning meeting', format('%s started the morning meeting. Tap to join the Google Meet.', me.name));
   return public.meeting_state(p_token, p_session, null);
 end $$;
 
@@ -375,8 +378,8 @@ declare
   me employees := private.meeting_require_host(p_token);
 begin
   update meetings set ended_at = now(), spotlight_id = null where meeting_date = private.today();
+  -- Who joined stays recorded for the day (attendance).
   update meeting_presence set mic_on = false, hand_at = null where meeting_date = private.today();
-  update meeting_presence set left_at = now(), session = null, mic_on = false, hand_at = null where meeting_date = private.today() and employee_id = me.id;
 end $$;
 
 -- Let everyone see and hear one person (null = nobody).
@@ -478,17 +481,20 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Settings (Admin): the time (30-minute steps) and on / off.
+-- Settings (Admin): the time (30-minute steps), on / off and the Google Meet link.
 -- ---------------------------------------------------------------------------
 create or replace function public.meeting_settings_get(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
 begin
-  return jsonb_build_object('time', private.meeting_setting('meeting_time', '10:00'), 'on', private.meeting_setting('meeting_on', 'true') = 'true');
+  return jsonb_build_object('time', private.meeting_setting('meeting_time', '10:00'), 'on', private.meeting_setting('meeting_on', 'true') = 'true',
+    'link', private.meeting_setting('meeting_link', ''));
 end $$;
 
-create or replace function public.meeting_settings_save(p_token text, p_time text, p_on boolean) returns void
+-- p_link: the Google Meet link everyone opens (same link every day; '' clears it).
+drop function if exists public.meeting_settings_save(text, text, boolean);
+create or replace function public.meeting_settings_save(p_token text, p_time text, p_on boolean, p_link text) returns void
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
@@ -498,6 +504,12 @@ begin
   insert into app_settings (key, value) values ('meeting_time', to_jsonb(p_time)) on conflict (key) do update set value = excluded.value;
   insert into app_settings (key, value) values ('meeting_on', to_jsonb(case when coalesce(p_on, true) then 'true' else 'false' end))
   on conflict (key) do update set value = excluded.value;
+  if p_link is not null then
+    if btrim(p_link) <> '' and btrim(p_link) !~ '^https://meet\.google\.com/[A-Za-z0-9-]+/?(\?[^\s]*)?$' then
+      raise exception 'Paste a Google Meet link, like https://meet.google.com/abc-defg-hij' using errcode = '22023';
+    end if;
+    insert into app_settings (key, value) values ('meeting_link', to_jsonb(btrim(p_link))) on conflict (key) do update set value = excluded.value;
+  end if;
 end $$;
 
 -- Is this a signed-in session? (the TURN relay route asks before handing out relay details)

@@ -578,16 +578,14 @@ export interface CplData {
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
 
 // Morning Meeting — see supabase/meeting.sql
-export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; session: string | null; firstJoinedAt: string | null; answered: boolean; mic: boolean; handAt: string | null }
-export interface MeetingSignal { id: number; from: string; kind: "offer" | "answer"; session: string; payload: { sdp: string; hostSession?: string; session?: string } }
+export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; firstJoinedAt: string | null; answered: boolean }
 export interface MeetingState {
   today: string; time: string;
-  me: { id: string; isHost: boolean; canSee: boolean; handAt: string | null };
-  muteAllAt: string | null;
-  host: { id: string; name: string; session: string | null; live: boolean; ended: boolean } | null;
-  spotlight: { id: string; name: string } | null;
+  /** The Google Meet link everyone opens (Admin sets it in Meeting MoM, Settings). */
+  link: string | null;
+  me: { id: string; isHost: boolean; canSee: boolean; joined: boolean };
+  host: { id: string; name: string; ended: boolean } | null;
   joinedCount: number;
-  signals: MeetingSignal[];
   roster: MeetingRosterRow[] | null;
 }
 export interface MeetingAnswers { visits_today: number | null; builder_meeting: string; lead_quality: "" | "Good" | "Average" | "Poor"; lead_note: string; suggestion: string; requirements: string; remarks: string; updated_at?: string }

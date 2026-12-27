@@ -143,30 +143,15 @@ export const api = {
   // Morning Meeting (meeting.sql)
   meetingState: (session: string | null, after: number) => rpc<MeetingState>("meeting_state", { p_session: session, p_after: after }),
   meetingJoin: (session: string) => rpc<MeetingState>("meeting_join", { p_session: session }),
-  meetingLeave: () => rpc<void>("meeting_leave"),
-  meetingSignal: (to: string, session: string, kind: "offer" | "answer", payload: Record<string, unknown>) =>
-    rpc<void>("meeting_signal", { p_to: to, p_session: session, p_kind: kind, p_payload: payload }),
   meetingStart: (session: string) => rpc<MeetingState>("meeting_start", { p_session: session }),
   meetingEnd: () => rpc<void>("meeting_end"),
-  meetingSpotlight: (employeeId: string | null) => rpc<void>("meeting_spotlight", { p_emp: employeeId }),
   meetingPerson: (employeeId: string, date: string) => rpc<MeetingPerson>("meeting_person", { p_emp: employeeId, p_date: date }),
   meetingReport: (reportId: string) => rpc<SalesReportDetail & { hot: HotReportBlock | null }>("meeting_report", { p_report_id: reportId }),
-  meetingStatus: (mic: boolean, hand: boolean) => rpc<void>("meeting_status", { p_mic: mic, p_hand: hand }),
-  meetingLowerHand: (employeeId: string) => rpc<void>("meeting_lower_hand", { p_emp: employeeId }),
-  meetingMuteAll: () => rpc<void>("meeting_mute_all"),
   meetingAnswerSave: (date: string, employeeId: string, data: Record<string, string>) => rpc<void>("meeting_answer_save", { p_date: date, p_emp: employeeId, p_data: data }),
   meetingMom: (date: string) => rpc<MeetingMom>("meeting_mom", { p_date: date }),
   meetingNotesSave: (date: string, notes: string) => rpc<void>("meeting_notes_save", { p_date: date, p_notes: notes }),
-  meetingSettingsGet: () => rpc<{ time: string; on: boolean }>("meeting_settings_get"),
-  meetingSettingsSave: (time: string, on: boolean) => rpc<void>("meeting_settings_save", { p_time: time, p_on: on }),
-  /** STUN (and TURN relay when MEETING_TURN_* are set on the server) for the video connections. */
-  meetingIce: async (): Promise<RTCIceServer[]> => {
-    try {
-      const res = await fetch("/api/meeting/ice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: sessionToken }) });
-      if (res.ok) return (await res.json()).iceServers;
-    } catch { /* fall back below */ }
-    return [{ urls: "stun:stun.l.google.com:19302" }];
-  },
+  meetingSettingsGet: () => rpc<{ time: string; on: boolean; link: string }>("meeting_settings_get"),
+  meetingSettingsSave: (time: string, on: boolean, link: string | null) => rpc<void>("meeting_settings_save", { p_time: time, p_on: on, p_link: link }),
   cplProjectAliasSave: (crmName: string, target: string | null) => rpc<void>("cpl_project_alias_save", { p_crm_name: crmName, p_target: target }),
   crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
   crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),
