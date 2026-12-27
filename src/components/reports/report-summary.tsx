@@ -3,7 +3,7 @@
 import { FiledLate } from "@/components/reports/filed-late";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Copy, Download, History, Pencil } from "lucide-react";
+import { Copy, Download, History, Pencil, Trophy } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { HotTable, hotText } from "@/components/reports/hot-clients";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
@@ -23,6 +23,8 @@ export function ReportSummary({
   const [historyOpen, setHistoryOpen] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
   const sole = report.type === "Sole Selling";
+  // A report with a token (booking) that day gets the gold "Token received" look, on screen and in the image.
+  const gold = report.today.tokens > 0;
   const toast = useToast();
   const hot = useApi(() => api.hotForReport(report.id).catch(() => null), [report.id, report.updatedAt]);
   const photo = useInlinePhoto(report.employeeId);
@@ -88,34 +90,44 @@ export function ReportSummary({
   return (
     <>
       <Modal open onClose={onClose} title="Daily Report" subtitle={report.title} size="md" footer={footer} bodyClassName="p-0">
-        <div ref={captureRef} className="space-y-4 bg-white px-5 py-4">
+        <div ref={captureRef} className={gold ? "bg-[#fffaf0]" : "bg-white"} data-token-theme={gold ? "" : undefined}>
+          {gold && (
+            <div className="flex items-center justify-between bg-gradient-to-r from-[#b7791f] to-[#d69e2e] px-5 py-2.5 text-sm font-semibold text-white" data-token-band>
+              <span className="flex items-center gap-1.5"><Trophy className="h-4 w-4" /> Token received</span>
+              <span>{report.today.tokens} token{report.today.tokens === 1 ? "" : "s"}</span>
+            </div>
+          )}
+          <div className="space-y-4 px-5 py-4">
           <div className="flex items-center gap-3">
             {/* The report's person (not the viewer): own photo, else default, else initials. Inlined so the image always has it. */}
             {photo.src
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={photo.src} alt={report.employeeName} data-report-photo className="h-14 w-14 shrink-0 rounded-full object-cover" />
-              : <span data-report-photo className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ink text-base font-medium text-white">{initials(report.employeeName)}</span>}
+              : <span data-report-photo className={cn("flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-medium text-white", gold ? "bg-[#b7791f]" : "bg-ink")}>{initials(report.employeeName)}</span>}
             <div className="min-w-0">
               <p className="text-sm text-ink-muted">Name: <b className="text-base font-semibold text-ink">{report.employeeName}</b><FiledLate r={report} /></p>
               {sole && report.projectName && <p className="text-sm text-ink-muted">Project: {report.projectName}</p>}
             </div>
           </div>
-          <table className="w-full overflow-hidden rounded-xl border border-surface-border text-sm">
+          <table className={cn("w-full overflow-hidden rounded-xl border text-sm", gold ? "border-[#f0e2bf] bg-white" : "border-surface-border")}>
             <thead>
-              <tr className="bg-ink text-left text-xs text-white">
+              <tr className={cn("text-left text-xs text-white", gold ? "bg-[#8a5a12]" : "bg-ink")}>
                 <th className="px-3 py-2 font-medium">Particulars</th>
                 <th className="px-2 py-2 text-center font-medium">{shortDate(report.date)}</th>
                 <th className="px-2 py-2 text-center font-medium">MTD</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(([label, t, m, bold]) => (
-                <tr key={label} className="border-t border-surface-border" data-bold={bold ? "" : undefined}>
-                  <td className={cn("px-3 py-2", bold ? "font-bold text-ink" : "text-ink-muted")}>{label}</td>
-                  <td className={cn("px-2 py-2 text-center text-ink", bold ? "font-extrabold" : "font-semibold")}>{t}</td>
-                  <td className={cn("px-2 py-2 text-center text-ink", bold ? "font-extrabold" : "font-semibold")}>{m}</td>
-                </tr>
-              ))}
+              {rows.map(([label, t, m, bold]) => {
+                const tok = gold && label === "Bookings";
+                return (
+                  <tr key={label} className={cn("border-t", gold ? "border-[#f0e2bf]" : "border-surface-border", tok && "bg-[#fdf1d2]")} data-bold={bold ? "" : undefined} data-token-row={tok ? "" : undefined}>
+                    <td className={cn("px-3 py-2", tok ? "font-bold text-[#8a5a12]" : bold ? "font-bold text-ink" : "text-ink-muted")}>{label}</td>
+                    <td className={cn("px-2 py-2 text-center", tok ? "font-extrabold text-[#8a5a12]" : bold ? "font-extrabold text-ink" : "font-semibold text-ink")}>{t}</td>
+                    <td className={cn("px-2 py-2 text-center", tok ? "font-extrabold text-[#8a5a12]" : bold ? "font-extrabold text-ink" : "font-semibold text-ink")}>{m}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
 
@@ -134,6 +146,7 @@ export function ReportSummary({
           {report.updatedAt && (
             <p className="text-xs text-ink-faint">Last edited {formatDateTime(report.updatedAt)}{report.updatedByName ? ` by ${report.updatedByName}` : ""}</p>
           )}
+          </div>
         </div>
 
       </Modal>
@@ -188,7 +201,7 @@ function useReportImage(ref: React.RefObject<HTMLElement>, report: SalesReportDe
         const { toBlob } = await import("html-to-image");
         // Wait for the web fonts, so text is drawn with the real font and nothing shifts.
         await document.fonts?.ready;
-        const blob = await toBlob(ref.current, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: true });
+        const blob = await toBlob(ref.current, { pixelRatio: 2, backgroundColor: report.today.tokens > 0 ? "#fffaf0" : "#ffffff", cacheBust: true });
         return blob ? new File([blob], name, { type: "image/png" }) : null;
       })().catch(() => null);
     }

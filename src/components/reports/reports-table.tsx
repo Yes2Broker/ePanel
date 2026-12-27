@@ -5,7 +5,7 @@ import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import { FiledLate } from "@/components/reports/filed-late";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRightLeft, ChevronDown, Clock, Eye, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, Clock, Eye, FileText, Pencil, Plus, Trash2, Trophy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { DatePicker, MonthField, Select } from "@/components/ui/pickers";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
@@ -66,6 +66,12 @@ export function NewReportButton({ options }: { options: ReportOption[] }) {
     </div>
   );
 }
+
+/** Gold "Token" pill on reports with a token that day (same gold as the report). */
+const TokenPill = ({ n }: { n: number }) => n > 0 ? (
+  <span className="ml-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#fdf1d2] px-2 py-0.5 align-middle text-[11px] font-semibold text-[#8a5a12]" data-token-pill>
+    <Trophy className="h-3 w-3" />{n} token{n === 1 ? "" : "s"}</span>
+) : null;
 
 const iconBtn = "flex h-9 w-9 items-center justify-center rounded-lg text-ink-faint hover:bg-surface hover:text-ink-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
@@ -208,7 +214,7 @@ export function ReportsTable({ manager }: { manager: boolean }) {
                   {manager && <PersonAvatar name={r.employeeName} id={r.employeeId} />}
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-sm font-medium text-ink">{formatDate(r.date, { weekday: true })}{manager && <span className="font-normal text-ink-muted"> · {r.employeeName}</span>}<FiledLate r={r} /></p>
-                    <p className="break-words text-xs text-ink-muted">{r.title}{r.source === "import" ? " · imported" : ""}</p>
+                    <p className="break-words text-xs text-ink-muted">{r.title}{r.source === "import" ? " · imported" : ""}<TokenPill n={r.tokens} /></p>
                   </div>
                 </div>
                 <p className="mt-1 text-xs text-ink-muted">Leads {r.leads} · Calls {r.calls} · Visits done {r.done} · Tokens {r.tokens}</p>
@@ -231,7 +237,7 @@ export function ReportsTable({ manager }: { manager: boolean }) {
                   <tr key={r.id}>
                     <td className="whitespace-nowrap px-3 py-2">{formatDate(r.date, { weekday: true })}<FiledLate r={r} /></td>
                     {manager && <td className="whitespace-nowrap px-3 py-2"><span className="flex items-center gap-2"><PersonAvatar name={r.employeeName} id={r.employeeId} className="h-6 w-6 text-[10px]" />{r.employeeName}</span></td>}
-                    <td className="px-3 py-2">{r.title}{r.source === "import" && <span className="text-xs text-ink-faint"> · imported</span>}</td>
+                    <td className="px-3 py-2">{r.title}{r.source === "import" && <span className="text-xs text-ink-faint"> · imported</span>}<TokenPill n={r.tokens} /></td>
                     <td className="px-3 py-2 text-right">{r.leads}</td>
                     <td className="px-3 py-2 text-right">{r.calls}</td>
                     <td className="px-3 py-2 text-right">{r.done}</td>
