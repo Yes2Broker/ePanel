@@ -78,6 +78,12 @@ begin
      then fails := fails || ' mom'; end if;
   begin perform public.meeting_mom(t_a, d); fails := fails || ' guest-mom'; exception when insufficient_privilege then null; end;
 
+  -- Own previous day: everyone; others: no. Today's answers stay hidden from the person.
+  r := public.meeting_person(t_a, 'TST962', private.today());
+  if r -> 'answers' <> 'null'::jsonb or r ->> 'name' is null then fails := fails || ' self-person'; end if;
+  if public.meeting_person(t_a, 'TST962', d + 1) -> 'prevAnswers' ->> 'remarks' <> 'ok' then fails := fails || ' self-prev'; end if;
+  begin perform public.meeting_person(t_a, 'TST963', private.today()); fails := fails || ' other-person'; exception when insufficient_privilege then null; end;
+
   -- Settings: Admin only, half-hour steps.
   begin perform public.meeting_settings_save(t_host, '10:00', true); fails := fails || ' host-settings'; exception when insufficient_privilege then null; end;
   begin perform public.meeting_settings_save(t_adm, '10:15', true); fails := fails || ' bad-time'; exception when others then null; end;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Circle, ClipboardList, FileText, History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Check, ChevronDown, Circle, ClipboardList, FileText, History, Trophy, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { inputCls } from "@/components/ui/modal";
 import { PrimaryButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/page";
@@ -11,6 +11,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { cn, formatDate, initials } from "@/lib/utils";
+import { shortDate } from "@/lib/report-format";
 import type { MeetingAnswers, MeetingPerson, MeetingRosterRow } from "@/types";
 
 /** A <video> showing a stream (muted for your own camera). */
@@ -177,6 +178,94 @@ export function PersonSidebar({ employeeId, date, collapsed, onCollapse, onClose
   );
 }
 
+const num = (n: number | undefined | null) => (n == null ? "-" : n);
+
+/** One report as a strip of numbers + who visited / is scheduled (one line each). */
+function ReportStrip({ r }: { r: MeetingPerson["prevReports"][number] }) {
+  const [full, setFull] = useState(false);
+  const gold = r.tokens > 0;
+  const stats: [string, number, boolean?][] = [
+    ["Leads", r.leads], ["Calls", r.calls], ["Talks", r.positive], ["Sched.", r.scheduled], ["Done", r.done],
+    ...(r.walkIn ? [["Walk-in", r.walkIn] as [string, number]] : []), ["Tokens", r.tokens, true],
+  ];
+  const visits = (r.visits ?? []).map((v) => v.client).join(", ");
+  const sched = (r.scheduledList ?? []).map((v) => `${v.client} (${shortDate(v.rescheduleDate ?? v.date)})`).join(", ");
+  return (
+    <div className={cn("rounded-xl border p-2", gold ? "border-[#e9c46a] bg-[#fffaf0]" : "border-surface-border bg-white")} data-prev-report-strip>
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs">
+        <span className="min-w-0 flex-1 truncate font-semibold text-ink">{r.title}</span>
+        {gold && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#b7791f] to-[#d69e2e] px-2 py-0.5 text-[10px] font-bold text-white" data-token-band><Trophy className="h-3 w-3" />{r.tokens} token{r.tokens === 1 ? "" : "s"}</span>}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(2.4rem,1fr))] gap-1">
+        {stats.map(([label, v, tok]) => (
+          <div key={label} className={cn("rounded-lg px-1 py-1 text-center", tok && v > 0 ? "bg-[#fdf1d2]" : "bg-surface")}>
+            <p className={cn("text-base font-bold leading-tight tabular-nums", tok && v > 0 ? "text-[#8a5a12]" : "text-ink")}>{num(v)}</p>
+            <p className="text-[10px] leading-tight text-ink-muted">{label}</p>
+          </div>
+        ))}
+      </div>
+      {(visits || sched) && (
+        <div className="mt-1.5 space-y-0.5 text-[11px] leading-snug">
+          {visits && <p className="truncate text-ink" title={visits}><span className="text-ink-muted">Visited: </span>{visits}</p>}
+          {sched && <p className="truncate text-ink" title={sched}><span className="text-ink-muted">Scheduled: </span>{sched}</p>}
+        </div>
+      )}
+      <button type="button" onClick={() => setFull(!full)} className="mt-1 text-[11px] font-medium text-brand hover:underline">{full ? "Hide full report" : "Full report"}</button>
+      {full && <div className="mt-1.5"><PrevReport id={r.id} /></div>}
+    </div>
+  );
+}
+
+/** The previous meeting's answers in a few lines; tap a line to read all of it. */
+function MeetingStrip({ a }: { a: MeetingAnswers }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const lines: [string, string][] = ([["Builder / other", a.builder_meeting], ["Suggestion", a.suggestion], ["Requirements", a.requirements], ["Remarks", a.remarks]] as [string, string][]).filter(([, v]) => v);
+  return (
+    <div className="space-y-1" data-meeting-card>
+      <div className="flex flex-wrap gap-1 text-[11px]">
+        <span className="rounded-full bg-surface px-2 py-0.5 font-medium text-ink">Visits {num(a.visits_today)}</span>
+        {a.lead_quality && <span className={cn("rounded-full px-2 py-0.5 font-semibold", a.lead_quality === "Good" ? "bg-status-success/15 text-status-success" : a.lead_quality === "Poor" ? "bg-status-danger/15 text-status-danger" : "bg-ink/10 text-ink")}>Leads {a.lead_quality}</span>}
+        {a.lead_note && <span className="max-w-full truncate rounded-full bg-surface px-2 py-0.5 text-ink-muted" title={a.lead_note}>{a.lead_note}</span>}
+      </div>
+      {lines.map(([label, v]) => (
+        <button key={label} type="button" onClick={() => setOpen(open === label ? null : label)} className="block w-full text-left text-[11px] leading-snug" title={v}>
+          <span className={cn("block text-ink", open === label ? "whitespace-pre-wrap break-words" : "truncate")}><span className="text-ink-muted">{label}: </span>{v}</span>
+        </button>
+      ))}
+      {!lines.length && !a.lead_quality && <p className="text-[11px] text-ink-faint">Nothing else noted.</p>}
+    </div>
+  );
+}
+
+/** Previous day report + previous meeting, together in one small card. */
+export function PrevDayCard({ p }: { p: MeetingPerson }) {
+  return (
+    <section className="space-y-2.5 rounded-2xl bg-white p-3 shadow-card" data-prev-day>
+      <div>
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted" data-section="prev-report">
+          <FileText className="h-3.5 w-3.5 text-brand" />Previous day report{p.prevReportDate && <span className="font-normal normal-case tracking-normal">· {formatDate(p.prevReportDate, { weekday: true })}</span>}
+        </p>
+        {!p.prevReports.length ? <p className="text-xs text-ink-faint">No report before this day.</p>
+          : <div className="space-y-1.5">{p.prevReports.map((r) => <ReportStrip key={r.id} r={r} />)}</div>}
+      </div>
+      <div className="border-t border-surface-border pt-2.5">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted" data-section="prev-meeting">
+          <History className="h-3.5 w-3.5 text-brand" />Previous meeting{p.prevMeetingDate && <span className="font-normal normal-case tracking-normal">· {formatDate(p.prevMeetingDate, { weekday: true })}</span>}
+        </p>
+        {p.prevAnswers ? <MeetingStrip a={p.prevAnswers} /> : <p className="text-xs text-ink-faint">No earlier meeting answers.</p>}
+      </div>
+    </section>
+  );
+}
+
+/** For everyone in the meeting: their own previous day report and previous meeting. */
+export function MyPrevDay({ employeeId, date }: { employeeId: string; date: string }) {
+  const q = useApi(() => api.meetingPerson(employeeId, date), [employeeId, date]);
+  if (q.error) return <p className="text-xs text-status-danger">{q.error}</p>;
+  if (!q.data) return <Skeleton className="h-48" />;
+  return <PrevDayCard p={q.data} />;
+}
+
 /**
  * The meeting room's middle column: one person's previous day report, previous meeting
  * and today's questions (no frame; the room lays it out).
@@ -196,16 +285,11 @@ export function PersonDetails({ employeeId, date, onSaved, actions }: { employee
       </div>
       {!p ? <Skeleton className="h-96" /> : (
         <>
-          <Section icon={FileText} title="Previous day report" sub={p.prevReportDate ? formatDate(p.prevReportDate, { weekday: true }) : undefined} name="prev-report">
-            {!p.prevReports.length ? <p className="px-1 py-2 text-sm text-ink-faint">No report before this day.</p>
-              : <div className="space-y-3">{p.prevReports.map((r) => <PrevReport key={r.id} id={r.id} />)}</div>}
-          </Section>
-          <Section icon={History} title="Previous meeting" sub={p.prevMeetingDate ? formatDate(p.prevMeetingDate, { weekday: true }) : undefined} name="prev-meeting">
-            <MeetingCard name={p.name} date={p.prevMeetingDate} a={p.prevAnswers} />
-          </Section>
-          <Section icon={ClipboardList} title="Today's questions" name="questions">
+          <PrevDayCard p={p} />
+          <section className="rounded-2xl bg-white px-3 pt-3 shadow-card" data-section="questions">
+            <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink"><ClipboardList className="h-4 w-4 text-brand" />Today&apos;s questions</p>
             <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
-          </Section>
+          </section>
         </>
       )}
     </div>
@@ -242,33 +326,38 @@ function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => void }) {
       draft.clear(); setSavedAt(new Date().toISOString()); toast(`Saved for ${p.name}.`); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
-  const area = (value: string, set: (v: string) => void, label: string) => (
-    <label className="block"><span className="mb-1 block text-xs font-medium text-ink-muted">{label}</span>
-      <textarea rows={2} value={value} onChange={(e) => set(e.target.value)} aria-label={label} maxLength={2000} className={cn(inputCls, "min-h-16")} /></label>
+  // Compact: short labels, boxes that grow with the text (Chrome / Android), Save always in view.
+  const area = (value: string, set: (v: string) => void, label: string, aria: string) => (
+    <label className="block"><span className="mb-0.5 block text-[11px] font-medium text-ink-muted">{label}</span>
+      <textarea rows={1} value={value} onChange={(e) => set(e.target.value)} aria-label={aria} maxLength={2000}
+        className={cn(inputCls, "max-h-36 min-h-10 resize-none py-2 [field-sizing:content]")} /></label>
   );
   return (
-    <DraftForm draft={draft} className="space-y-3">
-      <label className="block"><span className="mb-1 block text-xs font-medium text-ink-muted">Visits scheduled today</span>
-        <input type="number" min={0} inputMode="numeric" value={visits} onChange={(e) => setVisits(e.target.value)} aria-label="Visits scheduled today" className={inputCls} />
-        <span className="mt-0.5 block text-xs text-ink-faint">{p.visitsDue} due today in their reports.</span></label>
-      {area(builder, setBuilder, "Meeting with a builder or anything except site visits")}
-      <div><span className="mb-1 block text-xs font-medium text-ink-muted">Good leads? (lead check)</span>
-        {/* Buttons, not a dropdown: a dropdown's list would open outside the full-screen area. */}
-        <div className="flex gap-1.5" role="radiogroup" aria-label="Lead quality">
-          {LEADS.map((l) => (
-            <button key={l} type="button" role="radio" aria-checked={lead === l} onClick={() => setLead(lead === l ? "" : l)}
-              className={cn("min-h-10 flex-1 rounded-xl border text-sm font-medium transition-colors", lead === l
-                ? l === "Good" ? "border-status-success bg-status-success text-white" : l === "Poor" ? "border-status-danger bg-status-danger text-white" : "border-ink bg-ink text-white"
-                : "border-surface-border bg-white text-ink hover:bg-surface")}>{l}</button>
-          ))}
-        </div>
-        <input value={leadNote} onChange={(e) => setLeadNote(e.target.value)} aria-label="Lead check note" placeholder="Note (optional)" maxLength={2000} className={cn(inputCls, "mt-2")} />
+    <DraftForm draft={draft} className="space-y-2.5">
+      <div className="flex items-end gap-2">
+        <label className="block w-24 shrink-0"><span className="mb-0.5 block text-[11px] font-medium text-ink-muted">Visits today</span>
+          <input type="number" min={0} inputMode="numeric" value={visits} onChange={(e) => setVisits(e.target.value)} aria-label="Visits scheduled today" title={`${p.visitsDue} due today in their reports`} className={cn(inputCls, "min-h-10 py-2")} /></label>
+        <div className="min-w-0 flex-1"><span className="mb-0.5 block text-[11px] font-medium text-ink-muted">Lead check</span>
+          {/* Buttons, not a dropdown: a dropdown's list would open outside the full-screen area. */}
+          <div className="flex gap-1" role="radiogroup" aria-label="Lead quality">
+            {LEADS.map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={lead === l} onClick={() => setLead(lead === l ? "" : l)}
+                className={cn("min-h-10 flex-1 rounded-xl border px-1 text-xs font-semibold transition-colors", lead === l
+                  ? l === "Good" ? "border-status-success bg-status-success text-white" : l === "Poor" ? "border-status-danger bg-status-danger text-white" : "border-ink bg-ink text-white"
+                  : "border-surface-border bg-white text-ink hover:bg-surface")}>{l}</button>
+            ))}
+          </div></div>
       </div>
-      {area(suggestion, setSuggestion, "Suggestion to help us grow faster")}
-      {area(requirements, setRequirements, "Requirements (to make work easier and more efficient)")}
-      {area(remarks, setRemarks, "Remarks")}
-      <PrimaryButton onClick={save} disabled={saving} className="w-full justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
-      {savedAt && <p className="flex items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
+      <p className="-mt-1 text-[11px] text-ink-faint">{p.visitsDue} visit{p.visitsDue === 1 ? "" : "s"} due today in their reports.</p>
+      <input value={leadNote} onChange={(e) => setLeadNote(e.target.value)} aria-label="Lead check note" placeholder="Lead note (optional)" maxLength={2000} className={cn(inputCls, "min-h-10 py-2")} />
+      {area(builder, setBuilder, "Builder / other meeting (not site visits)", "Meeting with a builder or anything except site visits")}
+      {area(suggestion, setSuggestion, "Suggestion", "Suggestion to help us grow faster")}
+      {area(requirements, setRequirements, "Requirements", "Requirements (to make work easier and more efficient)")}
+      {area(remarks, setRemarks, "Remarks", "Remarks")}
+      <div className="sticky bottom-0 -mx-3 flex items-center gap-3 border-t border-surface-border bg-white px-3 pb-1 pt-2">
+        <PrimaryButton onClick={save} disabled={saving} className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
+        {savedAt && <p className="flex shrink-0 items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
+      </div>
     </DraftForm>
   );
 }

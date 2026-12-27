@@ -261,8 +261,13 @@ end $$;
 -- A Daily Report for the host's side panel (host + Admin), the same view as the report popup.
 create or replace function public.meeting_report(p_token text, p_report_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
+declare
+  me employees := private.session_employee(p_token);
 begin
-  perform private.meeting_require_see(p_token);
+  -- Host / Admin: any report; everyone else: their own.
+  if not private.meeting_can_see(me) and not exists (select 1 from sales_reports where id = p_report_id and employee_id = me.id) then
+    raise exception 'Only the meeting host and Admin can see this.' using errcode = '42501';
+  end if;
   if not exists (select 1 from sales_reports where id = p_report_id) then raise exception 'Report not found.' using errcode = 'P0002'; end if;
   return private.report_detail(p_report_id) || jsonb_build_object('canEdit', false);
 end $$;
@@ -338,13 +343,17 @@ end $$;
 
 -- One person, for the host's form: that day's answers, visits due today, their last
 -- day's reports (numbers) and their previous meeting answers.
+-- Host / Admin: anyone. Everyone else: only themselves (previous day report and previous
+-- meeting; today's answers stay with the host and Admin).
 create or replace function public.meeting_person(p_token text, p_emp text, p_date date) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
-  me employees := private.meeting_require_see(p_token);
+  me employees := private.session_employee(p_token);
+  v_see boolean := private.meeting_can_see(me);
   v_prev date;
   v_prev_meeting date;
 begin
+  if not v_see and p_emp is distinct from me.id then raise exception 'Only the meeting host and Admin can see this.' using errcode = '42501'; end if;
   if not exists (select 1 from employees where id = p_emp) then raise exception 'Employee not found.' using errcode = 'P0002'; end if;
   select max(report_date) into v_prev from sales_reports where employee_id = p_emp and deleted_at is null and report_date < p_date;
   select max(meeting_date) into v_prev_meeting from meeting_answers where employee_id = p_emp and meeting_date < p_date;
@@ -352,11 +361,13 @@ begin
     'id', p_emp, 'name', (select name from employees where id = p_emp), 'date', p_date,
     'groups', (select private.meeting_groups(e) from employees e where e.id = p_emp),
     'visitsDue', private.meeting_visits_due(p_emp, p_date),
-    'answers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = p_emp),
+    'answers', case when v_see then (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = p_emp) end,
     'prevReportDate', v_prev,
     'prevReports', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', private.report_title(r.report_type, r.project_id),
-                       'leads', r.leads, 'calls', r.calls, 'positive', r.positive, 'scheduled', r.scheduled, 'done', r.done, 'walkIn', r.walk_in, 'tokens', r.tokens)
-                     order by r.report_type, r.project_id) from sales_reports r where r.employee_id = p_emp and r.report_date = v_prev and r.deleted_at is null), '[]'::jsonb),
+                       'leads', r.leads, 'calls', r.calls, 'positive', r.positive, 'scheduled', r.scheduled, 'done', r.done, 'walkIn', r.walk_in, 'tokens', r.tokens,
+                       'mtdTokens', x.d -> 'mtd' -> 'tokens',
+                       'visits', x.d -> 'doneVisits', 'scheduledList', x.d -> 'scheduledDetails')
+                     order by r.report_type, r.project_id) from sales_reports r cross join lateral (select private.report_detail(r.id) as d) x where r.employee_id = p_emp and r.report_date = v_prev and r.deleted_at is null), '[]'::jsonb),
     'prevMeetingDate', v_prev_meeting,
     'prevAnswers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = v_prev_meeting and a.employee_id = p_emp)
   );

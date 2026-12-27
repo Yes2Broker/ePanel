@@ -593,7 +593,8 @@ export interface MeetingAnswers { visits_today: number | null; builder_meeting: 
 export interface MeetingPerson {
   id: string; name: string; date: string; groups: string[]; visitsDue: number; answers: MeetingAnswers | null;
   prevReportDate: string | null;
-  prevReports: { id: string; title: string; leads: number; calls: number; positive: number; scheduled: number; done: number; walkIn: number; tokens: number }[];
+  prevReports: { id: string; title: string; leads: number; calls: number; positive: number; scheduled: number; done: number; walkIn: number; tokens: number;
+    mtdTokens?: number; visits?: { client: string; time: string }[]; scheduledList?: { client: string; date: string; rescheduleDate: string | null; status: string }[] }[];
   prevMeetingDate: string | null; prevAnswers: MeetingAnswers | null;
 }
 export interface MeetingMom {

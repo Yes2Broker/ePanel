@@ -2,14 +2,14 @@
 // draft-exempt: no data entry here (Join, camera and microphone switches).
 
 import { useEffect, useRef, useState } from "react";
-import { Clock, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
+import { Clock, FileText, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { GUEST_VIDEO, GuestLink, GuestMedia, getMedia, newSession } from "@/lib/meeting-rtc";
 import { time12 } from "@/lib/report-format";
 import { cn } from "@/lib/utils";
 import type { MeetingState } from "@/types";
-import { VideoBox } from "@/components/meeting/meeting-parts";
+import { MyPrevDay, VideoBox } from "@/components/meeting/meeting-parts";
 import { FullscreenCtrl, RoomTopBar, ctrlBtn, ctrlOff, ctrlOn, room, useRoomFullscreen } from "@/components/meeting/room-shell";
 
 /** Everyone who isn't the host: join, see and hear the host (and whoever the host lets speak). */
@@ -27,6 +27,8 @@ export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?:
   const session = useRef<string | null>(null);
   const after = useRef(0);
   const fs = useRoomFullscreen();
+  // Their own previous day report and meeting: open on big screens, a tap away on phones.
+  const [showMine, setShowMine] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1024);
 
   // Poll: every 2 s while joined (offers, host changes), every 5 s while only looking.
   useEffect(() => {
@@ -108,7 +110,19 @@ export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?:
   const live = !!host?.live && !ended;
   return (
     <div className={cn("fixed inset-0 flex flex-col", room.bg)} data-guest-room={joined ? "" : undefined} data-full={fs.full ? "" : undefined}>
-      <RoomTopBar state={state} live={live} />
+      <RoomTopBar state={state} live={live}>
+        <button type="button" onClick={() => setShowMine(!showMine)} aria-pressed={showMine} aria-label={showMine ? "Hide my previous day" : "Show my previous day"} title="My previous day report and meeting"
+          className={cn("flex h-10 items-center gap-1.5 rounded-full px-3 text-sm", showMine ? "bg-[#8ab4f8]/20 text-white" : "text-white/70 hover:bg-white/10")}>
+          <FileText className="h-4 w-4" /><span className="hidden sm:inline">My previous day</span>
+        </button>
+      </RoomTopBar>
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      {showMine && (
+        <aside className="max-h-[45vh] shrink-0 overflow-y-auto bg-[#f1f3f4] p-3 lg:max-h-none lg:w-[340px]" data-my-prev aria-label="My previous day">
+          <MyPrevDay employeeId={state.me.id} date={state.today} />
+        </aside>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {!joined ? (
         <div className="flex flex-1 items-center justify-center p-6" data-guest-lobby>
           <div className="w-full max-w-md rounded-3xl bg-[#222328] p-8 text-center text-white">
@@ -149,6 +163,8 @@ export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?:
           </div>
         </>
       )}
+      </div>
+      </div>
     </div>
   );
 }
