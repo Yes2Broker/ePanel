@@ -3,17 +3,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Clock, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { GUEST_VIDEO, GuestLink, GuestMedia, getMedia, newSession } from "@/lib/meeting-rtc";
 import { time12 } from "@/lib/report-format";
 import { cn } from "@/lib/utils";
 import type { MeetingState } from "@/types";
-import { FullscreenButton, VideoBox, useFullscreen } from "@/components/meeting/meeting-parts";
-
-export const roundBtn = "flex h-12 w-12 items-center justify-center rounded-full transition-colors disabled:opacity-40";
+import { VideoBox } from "@/components/meeting/meeting-parts";
+import { FullscreenCtrl, RoomTopBar, ctrlBtn, ctrlOff, ctrlOn, room, useRoomFullscreen } from "@/components/meeting/room-shell";
 
 /** Everyone who isn't the host: join, see and hear the host (and whoever the host lets speak). */
 export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?: () => void }) {
@@ -29,7 +26,7 @@ export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?:
   const link = useRef<GuestLink | null>(null);
   const session = useRef<string | null>(null);
   const after = useRef(0);
-  const fs = useFullscreen();
+  const fs = useRoomFullscreen();
 
   // Poll: every 2 s while joined (offers, host changes), every 5 s while only looking.
   useEffect(() => {
@@ -108,46 +105,50 @@ export function GuestRoom({ initial, onHost }: { initial: MeetingState; onHost?:
     : !media.host || conn !== "connected" ? `Connecting to ${host.name}…` : null;
   const spot = state.spotlight;
 
-  if (!joined) {
-    const live = !!host?.live && !ended;
-    return (
-      <Card className="mx-auto max-w-lg p-6 text-center" data-guest-lobby>
-        {live ? <Video className="mx-auto h-10 w-10 text-brand" /> : <Clock className="mx-auto h-10 w-10 text-ink-faint" />}
-        <h2 className="mt-3 text-xl font-semibold text-ink">Morning meeting · {time12(state.time)}</h2>
-        <p className="mt-1 text-sm text-ink-muted" data-host-status>
-          {ended ? "Today's meeting has ended." : live ? `${host!.name} has started the meeting · ${state.joinedCount} in the meeting` : "Waiting for Admin to start the meeting. You can join once it starts."}
-        </p>
-        <PrimaryButton onClick={join} disabled={joining || !live} className="mt-5 w-full justify-center py-3">
-          {joining ? "Turning on camera…" : live ? "Join with camera and microphone" : "Join (opens when the meeting starts)"}
-        </PrimaryButton>
-        {onHost && !live && <SecondaryButton onClick={onHost} className="mt-2 w-full justify-center">Start the meeting yourself</SecondaryButton>}
-        <p className="mt-2 text-xs text-ink-faint">{live ? "Your browser asks for camera and microphone access the first time." : "You'll get a notification when it starts. This page updates by itself."}</p>
-      </Card>
-    );
-  }
-
+  const live = !!host?.live && !ended;
   return (
-    <div ref={fs.ref} className={cn("space-y-3", fs.cls, fs.full && "flex flex-col")} data-guest-room data-full={fs.full ? "" : undefined}>
-      <div className="relative">
-        <VideoBox stream={host?.live ? media.host : null} label={host?.live ? host.name : undefined} className={cn("aspect-video w-full", fs.full && "aspect-auto h-[calc(100vh-7rem)]")}>
-          {status && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/80" data-guest-status>{status}</div>}
-        </VideoBox>
-        {spot && spot.id !== state.me.id && media.spotlight && (
-          <VideoBox stream={media.spotlight} label={`Speaking: ${spot.name}`} className="absolute right-3 top-3 aspect-video w-36 shadow-lg sm:w-56" />
-        )}
-        <VideoBox stream={localStream} muted mirror label="You" className="absolute bottom-3 right-3 aspect-[4/3] w-24 shadow-lg ring-2 ring-white/70 sm:w-36" />
-      </div>
-      {spot?.id === state.me.id && (
-        <p className="rounded-xl bg-brand-soft px-3 py-2 text-center text-sm font-medium text-ink" data-you-speak>Everyone can see and hear you now.</p>
+    <div className={cn("fixed inset-0 flex flex-col", room.bg)} data-guest-room={joined ? "" : undefined} data-full={fs.full ? "" : undefined}>
+      <RoomTopBar state={state} live={live} />
+      {!joined ? (
+        <div className="flex flex-1 items-center justify-center p-6" data-guest-lobby>
+          <div className="w-full max-w-md rounded-3xl bg-[#222328] p-8 text-center text-white">
+            <span className={cn("mx-auto flex h-16 w-16 items-center justify-center rounded-full", live ? "bg-[#8ab4f8]/15" : "bg-white/5")}>
+              {live ? <Video className="h-8 w-8 text-[#8ab4f8]" /> : <Clock className="h-8 w-8 text-white/50" />}
+            </span>
+            <h2 className="mt-4 text-2xl font-semibold">Morning meeting · {time12(state.time)}</h2>
+            <p className="mt-2 text-sm text-white/60" data-host-status>
+              {ended ? "Today's meeting has ended." : live ? `${host!.name} has started the meeting · ${state.joinedCount} in the meeting` : "Waiting for Admin to start the meeting. You can join once it starts."}
+            </p>
+            <button type="button" onClick={join} disabled={joining || !live}
+              className="mt-6 h-12 w-full rounded-full bg-[#8ab4f8] font-semibold text-[#17181c] hover:bg-[#aecbfa] disabled:bg-white/10 disabled:text-white/40">
+              {joining ? "Turning on camera…" : live ? "Join with camera and microphone" : "Join (opens when the meeting starts)"}
+            </button>
+            {onHost && !live && <button type="button" onClick={onHost} className="mt-2 h-12 w-full rounded-full border border-white/20 font-semibold text-white hover:bg-white/10">Start the meeting yourself</button>}
+            <p className="mt-3 text-xs text-white/40">{live ? "Your browser asks for camera and microphone access the first time." : "You'll get a notification when it starts. This page updates by itself."}</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <main className="relative min-h-0 flex-1 p-3">
+            <VideoBox stream={host?.live ? media.host : null} label={host?.live ? host.name : undefined} className="h-full w-full bg-[#202124] [&_video]:object-contain">
+              {status && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70" data-guest-status>{status}</div>}
+            </VideoBox>
+            {spot && spot.id !== state.me.id && media.spotlight && (
+              <VideoBox stream={media.spotlight} label={`Speaking: ${spot.name}`} className="absolute right-6 top-6 aspect-video w-40 shadow-2xl ring-2 ring-[#8ab4f8] sm:w-72" />
+            )}
+            <VideoBox stream={localStream} muted mirror label="You" className="absolute bottom-6 right-6 aspect-video w-32 shadow-2xl ring-1 ring-white/20 sm:w-52" />
+            {spot?.id === state.me.id && (
+              <p className="absolute left-1/2 top-6 -translate-x-1/2 rounded-full bg-[#8ab4f8] px-4 py-2 text-sm font-semibold text-[#17181c] shadow-lg" data-you-speak>Everyone can see and hear you now</p>
+            )}
+          </main>
+          <div className="flex shrink-0 items-center justify-center gap-3 px-3 py-4">
+            <button type="button" onClick={() => toggle("audio")} aria-label={mic ? "Mute microphone" : "Unmute microphone"} aria-pressed={!mic} className={cn(ctrlBtn, mic ? ctrlOn : ctrlOff)}>{mic ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}</button>
+            <button type="button" onClick={() => toggle("video")} aria-label={cam ? "Turn camera off" : "Turn camera on"} aria-pressed={!cam} className={cn(ctrlBtn, cam ? ctrlOn : ctrlOff)}>{cam ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}</button>
+            <FullscreenCtrl full={fs.full} onClick={fs.toggle} />
+            <button type="button" onClick={leave} aria-label="Leave meeting" className={cn(ctrlBtn, ctrlOff, "w-20")}><PhoneOff className="h-5 w-5" /></button>
+          </div>
+        </>
       )}
-      <div className="flex items-center justify-center gap-3">
-        <button type="button" onClick={() => toggle("audio")} aria-label={mic ? "Mute microphone" : "Unmute microphone"} aria-pressed={!mic}
-          className={cn(roundBtn, mic ? "bg-white text-ink shadow-card" : "bg-status-danger text-white")}>{mic ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}</button>
-        <button type="button" onClick={() => toggle("video")} aria-label={cam ? "Turn camera off" : "Turn camera on"} aria-pressed={!cam}
-          className={cn(roundBtn, cam ? "bg-white text-ink shadow-card" : "bg-status-danger text-white")}>{cam ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}</button>
-        <FullscreenButton full={fs.full} onClick={fs.toggle} />
-        <button type="button" onClick={leave} aria-label="Leave meeting" className={cn(roundBtn, "w-16 bg-status-danger text-white")}><PhoneOff className="h-5 w-5" /></button>
-      </div>
     </div>
   );
 }

@@ -282,7 +282,7 @@ begin
   n := 0;
   for e in select * from employees where status = 'Active' loop
     if private.day_off(e, v_today) is not null then continue; end if;
-    perform private.notify(e.id, 'meeting', p_title, p_body, '/meeting');
+    perform private.notify(e.id, 'meeting', p_title, p_body, '/meeting-room');
     n := n + 1;
   end loop;
   delete from meeting_signals where meeting_date < v_today - 2;

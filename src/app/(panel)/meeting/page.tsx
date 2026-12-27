@@ -1,7 +1,8 @@
 "use client";
 // draft-exempt: the settings pickers save on pick; answers and MoM notes keep drafts (meeting-parts.tsx, mom.tsx).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Video } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -12,43 +13,32 @@ import { useSession } from "@/context/session-context";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { time12 } from "@/lib/report-format";
-import { GuestRoom } from "@/components/meeting/guest-room";
-import { HostRoom } from "@/components/meeting/host-room";
 import { MomTab } from "@/components/meeting/mom";
 
-type Tab = "meeting" | "mom" | "settings";
+type Tab = "mom" | "settings";
 const TIMES = Array.from({ length: 2 * 15 }, (_, i) => { const h = 6 + Math.floor(i / 2); return `${String(h).padStart(2, "0")}:${i % 2 ? "30" : "00"}`; });
 
-/** Morning Meeting: everyone joins; the host runs it; host + Admin keep the MoM; Admin sets the time. */
+/** Meeting MoM (host + Admin) and the meeting settings (Admin). The meeting itself is /meeting-room. */
 export default function MeetingPage() {
   const { user } = useSession();
   const q = useApi(() => api.meetingState(null, 0), []);
   const params = useSearchParams(), router = useRouter(), pathname = usePathname();
   const s = q.data;
-  // Admin / a host can also join someone else's meeting as a participant.
-  const [asGuest, setAsGuest] = useState(false);
   const isAdmin = user?.role === "Admin";
-  const tabs = [
-    { value: "meeting" as Tab, label: "Meeting" },
-    ...(s?.me.canSee ? [{ value: "mom" as Tab, label: "MoM" }] : []),
-    ...(isAdmin ? [{ value: "settings" as Tab, label: "Settings" }] : []),
-  ];
-  const asked = params.get("tab") as Tab | null;
-  const tab: Tab = asked && tabs.some((t) => t.value === asked) ? asked : "meeting";
+  // Everyone else only joins: straight to the meeting room.
+  useEffect(() => { if (s && !s.me.canSee) router.replace("/meeting-room"); }, [s, router]);
+  const tabs = [{ value: "mom" as Tab, label: "MoM" }, ...(isAdmin ? [{ value: "settings" as Tab, label: "Settings" }] : [])];
+  const tab: Tab = params.get("tab") === "settings" && isAdmin ? "settings" : "mom";
   const setTab = (t: Tab) => router.replace(`${pathname}?tab=${t}`);
 
   return (
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4">
-      <PageHeader title="Morning Meeting" subtitle={s ? `Every day at ${time12(s.time)}. ${s.me.isHost ? "You host it." : "Join with camera and microphone."}` : undefined} />
+      <PageHeader title="Meeting MoM" subtitle={s ? `Morning meeting every day at ${time12(s.time)}.` : undefined}
+        actions={<Link href="/meeting-room" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-ink px-4 text-sm font-medium text-white hover:bg-ink/90"><Video className="h-4 w-4" />Open meeting room</Link>} />
       <ErrorBanner message={q.error} onRetry={q.reload} />
-      {!s ? <Skeleton className="h-72" /> : (
+      {!s || !s.me.canSee ? <Skeleton className="h-72" /> : (
         <>
           {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-          {/* Stays mounted on the other tabs, so the meeting keeps running while the host checks the MoM. */}
-          <div hidden={tab !== "meeting"}>
-            {s.me.isHost && !asGuest ? <HostRoom initial={s} onJoinAsGuest={() => setAsGuest(true)} />
-              : <GuestRoom initial={s} onHost={s.me.isHost ? () => setAsGuest(false) : undefined} />}
-          </div>
           {tab === "mom" && <MomTab today={s.today} />}
           {tab === "settings" && isAdmin && <SettingsTab />}
         </>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Circle, ClipboardList, FileText, History, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Circle, ClipboardList, FileText, History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { inputCls } from "@/components/ui/modal";
 import { PrimaryButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/page";
@@ -28,47 +28,6 @@ export function VideoBox({ stream, muted, mirror, label, className, children }: 
       {label && <span className="absolute bottom-2 left-2 max-w-[85%] truncate rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-medium text-white">{label}</span>}
       {children}
     </div>
-  );
-}
-
-/**
- * Full screen for the meeting area: the browser's real full screen where it works,
- * and a fixed full-window layer everywhere (iPhone Safari has no element full screen).
- */
-export function useFullscreen() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    const onChange = () => { if (!document.fullscreenElement) setFull(false); };
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-  useEffect(() => {
-    if (!full) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
-    window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
-  }, [full]);
-  const toggle = useCallback(() => {
-    if (full) {
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      setFull(false);
-    } else {
-      setFull(true);
-      void ref.current?.requestFullscreen?.().catch(() => {});
-    }
-  }, [full]);
-  const cls = full ? "fixed inset-0 z-[60] overflow-auto bg-surface p-3 sm:p-4" : "";
-  return { ref, full, toggle, cls };
-}
-
-export function FullscreenButton({ full, onClick, className }: { full: boolean; onClick: () => void; className?: string }) {
-  return (
-    <button type="button" onClick={onClick} aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"}
-      className={cn("flex h-12 w-12 items-center justify-center rounded-full bg-white text-ink shadow-card transition-colors hover:bg-surface", className)}>
-      {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
-    </button>
   );
 }
 
@@ -215,6 +174,41 @@ export function PersonSidebar({ employeeId, date, collapsed, onCollapse, onClose
         </>
       )}
     </aside>
+  );
+}
+
+/**
+ * The meeting room's middle column: one person's previous day report, previous meeting
+ * and today's questions (no frame; the room lays it out).
+ */
+export function PersonDetails({ employeeId, date, onSaved, actions }: { employeeId: string; date: string; onSaved?: () => void; actions?: React.ReactNode }) {
+  const q = useApi(() => api.meetingPerson(employeeId, date), [employeeId, date]);
+  const p = q.data;
+  return (
+    <div className="space-y-3" data-sidebar="open" aria-label="Person details">
+      <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2.5 shadow-card">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-medium text-white">{p ? initials(p.name) : ""}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-ink" data-sidebar-name>{p?.name ?? "Loading…"}</p>
+          <p className="truncate text-xs text-ink-muted">{p ? `${p.groups.join(", ")} · ${formatDate(date, { weekday: true })}` : ""}</p>
+        </div>
+        {actions}
+      </div>
+      {!p ? <Skeleton className="h-96" /> : (
+        <>
+          <Section icon={FileText} title="Previous day report" sub={p.prevReportDate ? formatDate(p.prevReportDate, { weekday: true }) : undefined} name="prev-report">
+            {!p.prevReports.length ? <p className="px-1 py-2 text-sm text-ink-faint">No report before this day.</p>
+              : <div className="space-y-3">{p.prevReports.map((r) => <PrevReport key={r.id} id={r.id} />)}</div>}
+          </Section>
+          <Section icon={History} title="Previous meeting" sub={p.prevMeetingDate ? formatDate(p.prevMeetingDate, { weekday: true }) : undefined} name="prev-meeting">
+            <MeetingCard name={p.name} date={p.prevMeetingDate} a={p.prevAnswers} />
+          </Section>
+          <Section icon={ClipboardList} title="Today's questions" name="questions">
+            <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
+          </Section>
+        </>
+      )}
+    </div>
   );
 }
 
