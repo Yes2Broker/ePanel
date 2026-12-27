@@ -108,6 +108,7 @@ export function BottomNav() {
     <>
       <nav
         aria-label="Main"
+        data-focus-hide
         className={cn(
           "fixed inset-x-0 bottom-0 z-40 border-t border-surface-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
           keyboard && "hidden"

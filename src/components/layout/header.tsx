@@ -46,7 +46,7 @@ export function Header({ user }: { user: Employee }) {
   useEffect(() => setMenuOpen(false), [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:static md:bg-transparent md:py-4 md:backdrop-blur-none lg:px-8">
+    <header data-focus-hide className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-surface/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:static md:bg-transparent md:py-4 md:backdrop-blur-none lg:px-8">
       <div className="flex min-w-0 items-center gap-2.5">
         <LogoIcon size={32} className="shrink-0 md:hidden" />
         <span className="truncate text-base font-semibold text-ink md:hidden">{pageTitle(pathname)}</span>

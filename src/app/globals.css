@@ -28,6 +28,13 @@ body {
 :root {
   --nav-h: 0px;
 }
+/* Meeting side panel "Focus": hide the panel's header, side menu and bottom bar. */
+html[data-focus] {
+  --nav-h: 0px !important;
+}
+html[data-focus] [data-focus-hide] {
+  display: none !important;
+}
 @media (max-width: 767px) {
   html[data-nav="on"] {
     --nav-h: calc(4rem + env(safe-area-inset-bottom));

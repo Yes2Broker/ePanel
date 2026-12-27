@@ -1,7 +1,7 @@
 "use client";
 // draft-exempt: the name search is a filter; answers keep drafts in RoomPersonDetails (AnswerForm).
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, List, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/page";
 import { api } from "@/lib/api";
@@ -26,14 +26,30 @@ export function LiveTab() {
   const q = useApi(() => api.meetingState(), []);
   const [person, setPerson] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const goRef = useRef<((k: number) => void) | null>(null);
+  const idxRef = useRef(-1);
+  // Left / right arrow: previous / next person (not while typing in a box).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !goRef.current) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); goRef.current(idxRef.current - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); goRef.current(idxRef.current + 1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const s = q.data;
   if (!s) return <Skeleton className="h-72" />;
   const people = ordered(s.roster ?? []);
   const done = people.filter((p) => p.answered).length;
   const i = people.findIndex((p) => p.id === person);
+  const go = (k: number) => { const n = people[k]; if (n) { setPerson(n.id); window.scrollTo({ top: 0 }); } };
+  goRef.current = person && i >= 0 ? go : null;
+  idxRef.current = i;
 
   if (person && i >= 0) {
-    const go = (k: number) => { const n = people[k]; if (n) { setPerson(n.id); window.scrollTo({ top: 0 }); } };
     const navBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-ink shadow-card hover:bg-surface disabled:opacity-40";
     return (
       <div className="space-y-3" data-live-person>
@@ -42,9 +58,10 @@ export function LiveTab() {
             <List className="h-4 w-4" />All
           </button>
           <span className="flex-1 text-center text-xs tabular-nums text-ink-muted">{i + 1} of {people.length}</span>
-          <button type="button" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous person" className={navBtn}><ChevronLeft className="h-5 w-5" /></button>
-          <button type="button" onClick={() => go(i + 1)} disabled={i === people.length - 1} aria-label="Next person" className={navBtn}><ChevronRight className="h-5 w-5" /></button>
+          <button type="button" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous person" title="Previous (left arrow)" className={navBtn}><ChevronLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={() => go(i + 1)} disabled={i === people.length - 1} aria-label="Next person" title="Next (right arrow)" className={navBtn}><ChevronRight className="h-5 w-5" /></button>
         </div>
+        <p className="hidden text-center text-[11px] text-ink-faint [@media(hover:hover)]:block">Keys: left / right arrow = previous / next person · Ctrl+Enter = save answers</p>
         <RoomPersonDetails key={person} employeeId={person} date={s.today} onSaved={q.reload} />
       </div>
     );

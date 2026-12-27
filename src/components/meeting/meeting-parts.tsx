@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ClipboardList, FileText, History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { inputCls } from "@/components/ui/modal";
 import { PrimaryButton } from "@/components/ui/button";
@@ -153,6 +153,16 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
       draft.clear(); setSavedAt(new Date().toISOString()); toast(`Saved for ${p.name}.`); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
+  // Ctrl+Enter (Cmd+Enter on Mac) saves, even while typing in a box.
+  const saveRef = useRef(save); saveRef.current = save;
+  const busy = useRef(false); busy.current = saving;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy.current) { e.preventDefault(); void saveRef.current(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // Compact: short labels, boxes that grow with the text (Chrome / Android), Save always in view.
   const area = (value: string, set: (v: string) => void, label: string, aria: string) => (
     <label className="block"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>{label}</span>
@@ -182,7 +192,7 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
       {area(remarks, setRemarks, "Remarks", "Remarks")}
       {/* Stays in view above the phone / narrow-window bottom bar. */}
       <div className="sticky bottom-[var(--nav-h,0px)] -mx-3 flex items-center gap-3 rounded-b-2xl border-t border-surface-border bg-white px-3 pb-3 pt-2 md:bottom-0">
-        <PrimaryButton onClick={save} disabled={saving} className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
+        <PrimaryButton onClick={save} disabled={saving} title="Ctrl+Enter" className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
         {savedAt && <p className="flex shrink-0 items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
       </div>
     </DraftForm>

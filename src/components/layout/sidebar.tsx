@@ -79,6 +79,7 @@ export function Sidebar() {
 
   return (
     <aside
+      data-focus-hide
       className={cn(
         // Full height, never scrolls: everything is sized to fit.
         "sticky top-0 hidden h-screen w-[76px] shrink-0 flex-col overflow-hidden bg-surface px-3.5 py-4 md:flex [@media(max-height:720px)]:py-3",
