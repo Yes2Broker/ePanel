@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, CalendarCheck, FileText, User, Settings,
-  Users, ShieldCheck, Building2, BarChart3, CalendarOff, Smartphone, Trophy, MapPin, ListChecks, Handshake, Award, IndianRupee, Video, NotebookText, LucideIcon,
+  Users, ShieldCheck, Building2, BarChart3, CalendarOff, Smartphone, Trophy, MapPin, ListChecks, Handshake, Award, IndianRupee, NotebookText, LucideIcon,
 } from "lucide-react";
 import { Employee, Permissions } from "@/types";
 import { FEATURES, FeatureKey, featureForPath, isFeatureEnabled, pageAccess } from "@/lib/features";
@@ -38,8 +38,7 @@ function itemsFor(user: Employee, permissions: Permissions | null) {
     // Fortnight Performance report: Admin only for now (employees see their own row on the dashboard).
     performance: user.role === "Admin" && ({ href: "/performance", label: "Performance", icon: Award } as NavItem),
     // Cost Per Lead: the "Cost Per Lead" permission (off by default).
-    // Morning Meeting: its own full page (/meeting-room) for everyone; the host and Admin also get MoM (/meeting).
-    meeting: { href: "/meeting-room", label: "Morning Meeting", short: "Meeting", icon: Video } as NavItem,
+    // Morning Meeting (call in Google Meet): the host's side panel + MoM, host and Admin only.
     meetingMom: (user.role === "Admin" || can("meetingHost")) && ({ href: "/meeting", label: "Meeting MoM", short: "MoM", icon: NotebookText } as NavItem),
     costPerLead: can("cpl") && ({ href: "/cost-per-lead", label: "Cost Per Lead", short: "CPL", icon: IndianRupee } as NavItem),
     closures: can("closuresView") && ({ href: "/closures", label: "Closures", icon: Handshake } as NavItem),
@@ -60,7 +59,7 @@ const present = (items: (NavItem | false)[]) => items.filter((i): i is NavItem =
 /** Desktop / tablet sidebar. */
 export function navFor(user: Employee, permissions: Permissions | null): NavItem[] {
   const i = itemsFor(user, permissions);
-  return present([i.dashboard, i.meeting, i.meetingMom, i.employees, i.assets, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions, i.profile, i.settings]);
+  return present([i.dashboard, i.meetingMom, i.employees, i.assets, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions, i.profile, i.settings]);
 }
 
 /** Desktop sidebar, grouped. Sections the person has no pages in are left out. */
@@ -69,7 +68,7 @@ export function navSectionsFor(user: Employee, permissions: Permissions | null) 
   return {
     sections: [
       { label: "Main", items: present([i.dashboard]) },
-      { label: "Work", items: present([i.meeting, i.meetingMom, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard]) },
+      { label: "Work", items: present([i.meetingMom, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard]) },
       { label: "People", items: present([i.employees, i.assets, i.lists, i.permissions]) },
       { label: "Tools", items: present([i.builderData, i.analytics]) },
     ].filter((s) => s.items.length),
@@ -88,7 +87,7 @@ export function bottomNavFor(user: Employee, permissions: Permissions | null): {
   const bar = present([i.dashboard, live(i.reports), live(i.attendance), live(i.leave)]);
   if (bar.length < 3) bar.push(i.profile);
   const inBar = new Set(bar.map((b) => b.href));
-  const more = present([i.meeting, i.meetingMom, i.employees, i.assets, i.reports, i.leave, i.attendance, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions])
+  const more = present([i.meetingMom, i.employees, i.assets, i.reports, i.leave, i.attendance, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions])
     .filter((m) => !inBar.has(m.href));
   return { bar, more };
 }

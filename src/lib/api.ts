@@ -60,7 +60,7 @@ function rpc<T>(fn: string, args: Record<string, unknown> = {}, withToken = true
 // the pushes at once (the every-30-minute cron is only the backup).
 const NOTIFIES = new Set([
   "leave_apply", "leave_decide", "leave_cancel", "att_set_day", "att_import", "att_delete_upload", "att_mark_checked",
-  "save_sales_report", "save_sales_report_hot", "delete_sales_report", "convert_sales_report", "meeting_start", "notify_test",
+  "save_sales_report", "save_sales_report_hot", "delete_sales_report", "convert_sales_report", "notify_test",
 ]);
 
 function sendPushesNow() {
@@ -141,17 +141,12 @@ export const api = {
   cplImport: (kind: "subscriptions" | "projects", rows: Record<string, string>[]) => rpc<number>("cpl_import", { p_kind: kind, p_rows: rows }),
   cplAliasSave: (crmName: string, sourceId: string | null) => rpc<void>("cpl_alias_save", { p_crm_name: crmName, p_source_id: sourceId }),
   // Morning Meeting (meeting.sql)
-  meetingState: (session: string | null, after: number) => rpc<MeetingState>("meeting_state", { p_session: session, p_after: after }),
-  meetingJoin: (session: string) => rpc<MeetingState>("meeting_join", { p_session: session }),
-  meetingStart: (session: string) => rpc<MeetingState>("meeting_start", { p_session: session }),
-  meetingEnd: () => rpc<void>("meeting_end"),
+  meetingState: () => rpc<MeetingState>("meeting_state", { p_session: null, p_after: 0 }),
   meetingPerson: (employeeId: string, date: string) => rpc<MeetingPerson>("meeting_person", { p_emp: employeeId, p_date: date }),
   meetingReport: (reportId: string) => rpc<SalesReportDetail & { hot: HotReportBlock | null }>("meeting_report", { p_report_id: reportId }),
   meetingAnswerSave: (date: string, employeeId: string, data: Record<string, string>) => rpc<void>("meeting_answer_save", { p_date: date, p_emp: employeeId, p_data: data }),
   meetingMom: (date: string) => rpc<MeetingMom>("meeting_mom", { p_date: date }),
   meetingNotesSave: (date: string, notes: string) => rpc<void>("meeting_notes_save", { p_date: date, p_notes: notes }),
-  meetingSettingsGet: () => rpc<{ time: string; on: boolean; link: string }>("meeting_settings_get"),
-  meetingSettingsSave: (time: string, on: boolean, link: string | null) => rpc<void>("meeting_settings_save", { p_time: time, p_on: on, p_link: link }),
   cplProjectAliasSave: (crmName: string, target: string | null) => rpc<void>("cpl_project_alias_save", { p_crm_name: crmName, p_target: target }),
   crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
   crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),

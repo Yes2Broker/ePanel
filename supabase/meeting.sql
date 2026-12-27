@@ -1,19 +1,12 @@
 -- ===========================================================================
--- Morning Meeting: a daily video meeting inside ePanel.
---   * At the meeting time (Admin picks it, 30-minute steps) everyone working that day
---     (not on weekly off or approved leave) gets a notification to join.
---   * Video goes browser to browser (WebRTC). This database only passes the connection
---     messages (offer / answer) between the host and each person, with the usual session
---     token checks. Each person sends their camera to the host and sees the host
---     (plus one person the host lets everyone see and hear).
---   * The host ("Meeting host" permission, on for EMP002) sees who joined and who didn't,
---     by group (Yes2Broker = Normal report, then each Sole Selling project), and fills
---     each person's answers. Answers and the day's MoM notes: host and Admin only.
+-- Morning Meeting. The call itself runs in Google Meet; ePanel is the host's side panel
+-- (Meeting MoM, "Meeting" tab): pick a person, see their previous day report and previous
+-- meeting, fill today's answers. Answers and the day's MoM notes: host and Admin only.
+-- The host = "Meeting host" permission (on for EMP002) or Admin.
 --
--- Run after cost_per_lead.sql (it adds the "Meeting host" permission) and notifications.sql
--- (re-run notifications.sql too: its 30-minute job now also sends the meeting notification).
--- Safe to re-run: creates what's missing and replaces this file's functions. Deletes no data
--- except connection messages older than 2 days.
+-- Run after cost_per_lead.sql (it adds the "Meeting host" permission).
+-- Safe to re-run: creates what's missing, replaces this file's functions and removes the old
+-- video-call functions. Deletes no data.
 -- ===========================================================================
 
 -- "Meeting host" permission (off by default; on for EMP002).
@@ -159,93 +152,25 @@ language sql stable set search_path = public, private as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- The meeting (everyone)
+-- The people list (host + Admin get the roster; p_session / p_after are unused)
 -- ---------------------------------------------------------------------------
--- Called every ~2 s by everyone on the meeting page. p_session: this browser's id while
--- joined (null = only looking). Returns the host, messages for this browser, and for the
--- host the roster (who's expected, who's in, their groups).
 create or replace function public.meeting_state(p_token text, p_session text, p_after bigint) returns jsonb
 language plpgsql volatile security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
   v_today date := private.today();
-  m meetings;
-  v_host_live boolean;
   v_is_host boolean := private.meeting_is_host(me);
 begin
-  if p_session is not null then
-    update meeting_presence set last_seen_at = now() where meeting_date = v_today and employee_id = me.id and session = p_session and left_at is null;
-  end if;
-  select * into m from meetings where meeting_date = v_today;
-  v_host_live := m.host_id is not null and m.ended_at is null and exists (
-    select 1 from meeting_presence p where p.meeting_date = v_today and p.employee_id = m.host_id and p.session = m.host_session and private.meeting_live(p));
   return jsonb_build_object(
-    'today', v_today, 'time', private.meeting_setting('meeting_time', '10:00'),
-    'link', nullif(private.meeting_setting('meeting_link', ''), ''),
-    'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me),
-            'joined', exists (select 1 from meeting_presence p where p.meeting_date = v_today and p.employee_id = me.id and p.left_at is null),
-            'handAt', (select hand_at from meeting_presence where meeting_date = v_today and employee_id = me.id)),
-    'muteAllAt', m.mute_all_at,
-    'host', case when m.host_id is null then null else jsonb_build_object('id', m.host_id, 'name', (select name from employees where id = m.host_id),
-              'session', m.host_session, 'live', v_host_live, 'ended', m.ended_at is not null) end,
-    'spotlight', case when m.spotlight_id is null or not v_host_live then null else jsonb_build_object('id', m.spotlight_id, 'name', (select name from employees where id = m.spotlight_id)) end,
-    'joinedCount', (select count(*) from meeting_presence p where p.meeting_date = v_today and private.meeting_live(p)),
-    'signals', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'from', s.from_emp, 'kind', s.kind, 'session', s.session, 'payload', s.payload) order by s.id)
-                         from meeting_signals s where s.to_emp = me.id and s.id > coalesce(p_after, 0) and s.meeting_date = v_today
-                           and p_session is not null and s.session = p_session), '[]'::jsonb),
+    'today', v_today,
+    'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me)),
     'roster', case when not v_is_host then null else coalesce((
       select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'groups', private.meeting_groups(e),
                'off', private.day_off(e, v_today),
-               'joined', p.employee_id is not null and private.meeting_live(p), 'session', case when private.meeting_live(p) then p.session end,
-               'firstJoinedAt', p.first_joined_at,
-               'mic', coalesce(p.mic_on, false) and private.meeting_live(p), 'handAt', case when private.meeting_live(p) then p.hand_at end,
                'answered', exists (select 1 from meeting_answers a where a.meeting_date = v_today and a.employee_id = e.id))
              order by lower(e.name))
-      from employees e left join meeting_presence p on p.meeting_date = v_today and p.employee_id = e.id
-      where e.status = 'Active' and e.id <> me.id), '[]'::jsonb) end
+      from employees e where e.status = 'Active' and e.id <> me.id), '[]'::jsonb) end
   );
-end $$;
-
--- Join with this browser's id (a new id after a dropped connection). Returns the state.
-create or replace function public.meeting_join(p_token text, p_session text) returns jsonb
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-  v_today date := private.today();
-begin
-  if coalesce(length(p_session), 0) not between 8 and 64 then raise exception 'Bad session.' using errcode = '22023'; end if;
-  -- Only once the host (Admin or a meeting host) has started today's meeting.
-  if not exists (select 1 from meetings where meeting_date = v_today and host_id is not null and ended_at is null) then
-    raise exception 'The meeting hasn''t started yet. Wait for the host to start it.' using errcode = '22023';
-  end if;
-  insert into meeting_presence (meeting_date, employee_id, session) values (v_today, me.id, p_session)
-  on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null, mic_on = false;
-  return public.meeting_state(p_token, p_session, null);
-end $$;
-
-create or replace function public.meeting_leave(p_token text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-begin
-  update meeting_presence set left_at = now(), session = null, mic_on = false, hand_at = null where meeting_date = private.today() and employee_id = me.id;
-end $$;
-
--- An offer (host -> person) or answer (person -> host). Only between the host and someone.
-create or replace function public.meeting_signal(p_token text, p_to text, p_session text, p_kind text, p_payload jsonb) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-  v_today date := private.today();
-  m meetings;
-begin
-  select * into m from meetings where meeting_date = v_today;
-  if m.host_id is null or m.ended_at is not null then raise exception 'The meeting hasn''t started.' using errcode = '22023'; end if;
-  if p_kind = 'offer' and me.id <> m.host_id then raise exception 'Only the host can do that.' using errcode = '42501'; end if;
-  if p_kind = 'answer' and p_to <> m.host_id then raise exception 'Answers go to the host.' using errcode = '42501'; end if;
-  if p_kind not in ('offer','answer') then raise exception 'Unknown message.' using errcode = '22023'; end if;
-  if length(p_payload::text) > 30000 then raise exception 'Message too large.' using errcode = '22023'; end if;
-  insert into meeting_signals (meeting_date, from_emp, to_emp, session, kind, payload) values (v_today, me.id, p_to, p_session, p_kind, p_payload);
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -291,104 +216,6 @@ begin
                   else private.hc_block(r, now()) end;
   end if;
   return private.report_detail(p_report_id) || jsonb_build_object('canEdit', false, 'hot', v_hot);
-end $$;
-
--- Your own mic / hand. Turning the mic on lowers the hand (the host said yes).
-create or replace function public.meeting_status(p_token text, p_mic boolean, p_hand boolean) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-begin
-  update meeting_presence set mic_on = coalesce(p_mic, false),
-    hand_at = case when coalesce(p_mic, false) or not coalesce(p_hand, false) then null else coalesce(hand_at, now()) end
-  where meeting_date = private.today() and employee_id = me.id;
-end $$;
-
-create or replace function public.meeting_lower_hand(p_token text, p_emp text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.meeting_require_host(p_token);
-begin
-  update meeting_presence set hand_at = null where meeting_date = private.today() and employee_id = p_emp;
-end $$;
-
-create or replace function public.meeting_mute_all(p_token text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.meeting_require_host(p_token);
-begin
-  update meetings set mute_all_at = now() where meeting_date = private.today();
-  update meeting_presence set mic_on = false where meeting_date = private.today() and employee_id <> me.id;
-end $$;
-
--- Everyone working today, once a day: "join the morning meeting".
-create or replace function private.meeting_notify_all(p_title text, p_body text) returns int
-language plpgsql volatile set search_path = public, private as $$
-declare
-  v_today date := private.today();
-  e employees;
-  n int;
-begin
-  insert into app_settings (key, value) values ('meeting_last_notified', to_jsonb(v_today::text))
-  on conflict (key) do update set value = excluded.value where app_settings.value is distinct from excluded.value;
-  get diagnostics n = row_count;
-  if n = 0 then return 0; end if;   -- already sent today
-  n := 0;
-  for e in select * from employees where status = 'Active' loop
-    if private.day_off(e, v_today) is not null then continue; end if;
-    perform private.notify(e.id, 'meeting', p_title, p_body, '/meeting-room');
-    n := n + 1;
-  end loop;
-  delete from meeting_signals where meeting_date < v_today - 2;
-  return n;
-end $$;
-
--- The 30-minute job (push_claim in notifications.sql): at the meeting time.
-create or replace function private.meeting_notify_due() returns int
-language plpgsql volatile set search_path = public, private as $$
-declare
-  v_now timestamp := now() at time zone private.tz();
-  v_slot text := to_char(v_now, 'HH24') || ':' || case when extract(minute from v_now) < 30 then '00' else '30' end;
-begin
-  if private.meeting_setting('meeting_on', 'true') <> 'true' then return 0; end if;
-  if v_slot <> private.meeting_setting('meeting_time', '10:00') then return 0; end if;
-  return private.meeting_notify_all('Morning meeting', 'The morning meeting is starting. Tap to join the Google Meet.');
-end $$;
-
--- Start (or take over) today's meeting from this browser. Notifies everyone if not yet done today.
-create or replace function public.meeting_start(p_token text, p_session text) returns jsonb
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.meeting_require_host(p_token);
-  v_today date := private.today();
-begin
-  if coalesce(length(p_session), 0) not between 8 and 64 then raise exception 'Bad session.' using errcode = '22023'; end if;
-  insert into meetings (meeting_date, host_id, host_session, started_at) values (v_today, me.id, p_session, now())
-  on conflict (meeting_date) do update set host_id = excluded.host_id, host_session = excluded.host_session,
-    started_at = coalesce(meetings.started_at, excluded.started_at), ended_at = null, spotlight_id = null;
-  insert into meeting_presence (meeting_date, employee_id, session) values (v_today, me.id, p_session)
-  on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null;
-  perform private.meeting_notify_all('Morning meeting', format('%s started the morning meeting. Tap to join the Google Meet.', me.name));
-  return public.meeting_state(p_token, p_session, null);
-end $$;
-
-create or replace function public.meeting_end(p_token text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.meeting_require_host(p_token);
-begin
-  update meetings set ended_at = now(), spotlight_id = null where meeting_date = private.today();
-  -- Who joined stays recorded for the day (attendance).
-  update meeting_presence set mic_on = false, hand_at = null where meeting_date = private.today();
-end $$;
-
--- Let everyone see and hear one person (null = nobody).
-create or replace function public.meeting_spotlight(p_token text, p_emp text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.meeting_require_host(p_token);
-begin
-  update meetings set spotlight_id = p_emp where meeting_date = private.today() and host_id = me.id;
 end $$;
 
 -- One person, for the host's form: that day's answers, visits due today, their last
@@ -480,45 +307,22 @@ begin
   on conflict (meeting_date) do update set notes = excluded.notes, notes_by = me.id, notes_at = now();
 end $$;
 
--- ---------------------------------------------------------------------------
--- Settings (Admin): the time (30-minute steps), on / off and the Google Meet link.
--- ---------------------------------------------------------------------------
-create or replace function public.meeting_settings_get(p_token text) returns jsonb
-language plpgsql stable security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-begin
-  return jsonb_build_object('time', private.meeting_setting('meeting_time', '10:00'), 'on', private.meeting_setting('meeting_on', 'true') = 'true',
-    'link', private.meeting_setting('meeting_link', ''));
-end $$;
-
--- p_link: the Google Meet link everyone opens (same link every day; '' clears it).
+-- The video call moved to Google Meet: the old call functions are removed (safe to re-run).
+drop function if exists public.meeting_join(text, text);
+drop function if exists public.meeting_leave(text);
+drop function if exists public.meeting_signal(text, text, text, text, jsonb);
+drop function if exists public.meeting_start(text, text);
+drop function if exists public.meeting_end(text);
+drop function if exists public.meeting_spotlight(text, text);
+drop function if exists public.meeting_status(text, boolean, boolean);
+drop function if exists public.meeting_lower_hand(text, text);
+drop function if exists public.meeting_mute_all(text);
+drop function if exists public.meeting_settings_get(text);
 drop function if exists public.meeting_settings_save(text, text, boolean);
-create or replace function public.meeting_settings_save(p_token text, p_time text, p_on boolean, p_link text) returns void
-language plpgsql volatile security definer set search_path = public, private as $$
-declare
-  me employees := private.session_employee(p_token);
-begin
-  if me.role <> 'Admin' then raise exception 'Only an Admin can change the meeting settings.' using errcode = '42501'; end if;
-  if p_time !~ '^([01][0-9]|2[0-3]):(00|30)$' then raise exception 'Pick a time on the hour or half hour.' using errcode = '22023'; end if;
-  insert into app_settings (key, value) values ('meeting_time', to_jsonb(p_time)) on conflict (key) do update set value = excluded.value;
-  insert into app_settings (key, value) values ('meeting_on', to_jsonb(case when coalesce(p_on, true) then 'true' else 'false' end))
-  on conflict (key) do update set value = excluded.value;
-  if p_link is not null then
-    if btrim(p_link) <> '' and btrim(p_link) !~ '^https://meet\.google\.com/[A-Za-z0-9-]+/?(\?[^\s]*)?$' then
-      raise exception 'Paste a Google Meet link, like https://meet.google.com/abc-defg-hij' using errcode = '22023';
-    end if;
-    insert into app_settings (key, value) values ('meeting_link', to_jsonb(btrim(p_link))) on conflict (key) do update set value = excluded.value;
-  end if;
-end $$;
-
--- Is this a signed-in session? (the TURN relay route asks before handing out relay details)
-create or replace function public.meeting_session_ok(p_token text) returns boolean
-language plpgsql stable security definer set search_path = public, private as $$
-begin
-  perform private.session_employee(p_token);
-  return true;
-end $$;
+drop function if exists public.meeting_settings_save(text, text, boolean, text);
+drop function if exists public.meeting_session_ok(text);
+drop function if exists private.meeting_notify_due();
+drop function if exists private.meeting_notify_all(text, text);
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 do $$
@@ -527,8 +331,7 @@ declare
 begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('meeting_state','meeting_join','meeting_leave','meeting_signal','meeting_start','meeting_end',
-      'meeting_spotlight','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_settings_get','meeting_settings_save','meeting_session_ok','meeting_report','meeting_status','meeting_lower_hand','meeting_mute_all')
+    where n.nspname = 'public' and p.proname in ('meeting_state','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_report')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

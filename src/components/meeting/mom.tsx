@@ -26,8 +26,8 @@ export function MomTab({ today }: { today: string }) {
   const d = q.data;
 
   const exportCsv = (m: MeetingMom) => {
-    const rows = [["Name", "Group", "Joined", "Visits scheduled today", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
-      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.joinedAt ? formatDateTime(p.joinedAt) : p.off ?? "Missed", p.answers?.visits_today ?? "",
+    const rows = [["Name", "Group", "Off", "Visits scheduled today", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
+      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.off ?? "", p.answers?.visits_today ?? "",
         p.answers?.builder_meeting ?? "", p.answers?.lead_quality ?? "", p.answers?.lead_note ?? "", p.answers?.suggestion ?? "", p.answers?.requirements ?? "", p.answers?.remarks ?? ""])];
     const text = `MoM ${m.date}\n${m.notes ? `Notes: ${m.notes.replace(/\n/g, " ")}\n` : ""}\n` + rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
@@ -54,20 +54,18 @@ export function MomTab({ today }: { today: string }) {
       {!d ? <Skeleton className="h-64" /> : (
         <>
           <Card className="p-4">
-            <p className="text-sm text-ink-muted">{d.host ? `Hosted by ${d.host}${d.startedAt ? ` · started ${formatDateTime(d.startedAt)}` : ""}${d.endedAt ? ` · ended ${formatDateTime(d.endedAt)}` : ""}` : "No meeting was started this day."}</p>
             <NotesForm key={d.date} m={d} onSaved={q.reload} />
           </Card>
           {!d.people.length ? <EmptyState icon={FileText} title="No one for this day" text="Pick another day." /> : (
             <Card className="overflow-x-auto">
               <table className="w-full text-sm" data-mom>
                 <thead><tr className={tableHeadCls}>
-                  {["Name", "Joined", "Visits", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
+                  {["Name", "Visits", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
                 </tr></thead>
                 <tbody className="divide-y divide-surface-border">
                   {[...d.people].sort((a, b) => groupOrder(a.groups[0] ?? "Other", b.groups[0] ?? "Other") || a.name.localeCompare(b.name)).map((p) => (
                     <tr key={p.id} className="cursor-pointer align-top hover:bg-surface/60" onClick={() => { setPerson(p.id); setCollapsed(false); }} data-mom-row={p.name}>
-                      <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}</span></td>
-                      <td className="whitespace-nowrap px-3 py-2">{p.joinedAt ? new Date(p.joinedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : <span className={p.off ? "text-ink-faint" : "text-status-danger"}>{p.off ?? "Missed"}</span>}</td>
+                      <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}{p.off ? ` · ${p.off}` : ""}</span></td>
                       <td className="px-3 py-2 text-right tabular-nums">{p.answers?.visits_today ?? "-"}</td>
                       {[p.answers?.builder_meeting, [p.answers?.lead_quality, p.answers?.lead_note].filter(Boolean).join(" · "), p.answers?.suggestion, p.answers?.requirements, p.answers?.remarks].map((v, i) => (
                         <td key={i} className="max-w-[16rem] whitespace-pre-wrap break-words px-3 py-2 text-ink-muted">{v || "-"}</td>

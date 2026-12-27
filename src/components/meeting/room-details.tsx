@@ -139,13 +139,13 @@ function ReportBody({ r }: { r: SalesReportDetail & { hot: HotReportBlock | null
           </span>
         )}
       </div>
-      <div className="flex gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4">
         <BigTile label="Leads" value={t.leads} mtd={m.leads} pct={p(t.leads)} />
         <BigTile label="Talks" value={t.positive} mtd={m.positive} pct={p(t.positive)} />
         <BigTile label="Visits done" value={t.done} mtd={m.done} pct={p(t.done)} />
         <BigTile label="Tokens" value={t.tokens} mtd={m.tokens} pct={p(t.tokens)} gold />
       </div>
-      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+      <div className="mt-1.5 grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-3">
         <SmallTile label="Calls" value={t.calls} sub={`MTD ${m.calls}`} />
         <SmallTile label="Visits scheduled" value={t.scheduled} sub={`MTD ${m.scheduled}`} />
         <SmallTile label="Walk-ins" value={t.walkIn} sub={`MTD ${m.walkIn}`} />
@@ -270,19 +270,6 @@ export function RoomPersonDetails({ employeeId, date, onSaved, actions }: { empl
           </section>
         </>
       )}
-    </div>
-  );
-}
-
-/** For everyone in the meeting: their own previous day, same box. */
-export function MyPrevDayBox({ employeeId, date }: { employeeId: string; date: string }) {
-  const q = useApi(() => api.meetingPerson(employeeId, date), [employeeId, date]);
-  if (q.error) return <p className="text-xs text-[#f28b82]">{q.error}</p>;
-  if (!q.data) return <Shimmer className="h-72" />;
-  return (
-    <div className="space-y-2">
-      <p className="px-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-white/50">My previous day</p>
-      <PrevDayBox p={q.data} />
     </div>
   );
 }

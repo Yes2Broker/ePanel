@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { DraftForm, useDraft } from "@/lib/drafts";
 import { Avatar as PersonAvatar } from "@/components/ui/avatar";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -39,6 +40,7 @@ function clampY(y: number, h: number) {
 
 export function Assist() {
   const { user, permissions } = useSession();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<Pos | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -90,7 +92,8 @@ export function Assist() {
     : pos ? { top: pos.y, bottom: "auto", ...(pos.side === "left" ? { left: EDGE, right: "auto" } : { right: EDGE, left: "auto" }) } : undefined;
   return (
     <>
-      {!open && (
+      {/* Not on the meeting side panel: it runs in a narrow window beside Google Meet. */}
+      {!open && pathname !== "/meeting" && (
         <button ref={btn} onClick={() => { if (moved.current) { moved.current = false; return; } setOpen(true); }} aria-label="Open Y2B Assist"
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { start.current = null; setDrag(null); }}
           style={placed} title="Drag to move"

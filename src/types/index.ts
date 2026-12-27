@@ -578,14 +578,10 @@ export interface CplData {
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
 
 // Morning Meeting — see supabase/meeting.sql
-export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; firstJoinedAt: string | null; answered: boolean }
+export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; answered: boolean }
 export interface MeetingState {
-  today: string; time: string;
-  /** The Google Meet link everyone opens (Admin sets it in Meeting MoM, Settings). */
-  link: string | null;
-  me: { id: string; isHost: boolean; canSee: boolean; joined: boolean };
-  host: { id: string; name: string; ended: boolean } | null;
-  joinedCount: number;
+  today: string;
+  me: { id: string; isHost: boolean; canSee: boolean };
   roster: MeetingRosterRow[] | null;
 }
 export interface MeetingAnswers { visits_today: number | null; builder_meeting: string; lead_quality: "" | "Good" | "Average" | "Poor"; lead_note: string; suggestion: string; requirements: string; remarks: string; updated_at?: string }
