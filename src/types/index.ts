@@ -35,6 +35,7 @@ export const MODULE_KEYS = [
   "closuresView",
   "closuresEdit",
   "cpl",
+  "meetingHost",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -575,3 +576,28 @@ export interface CplData {
   /** Other CRM spellings of a listed project. */ projectAliases: { crmName: string; target: string }[];
 }
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
+
+// Morning Meeting — see supabase/meeting.sql
+export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; session: string | null; firstJoinedAt: string | null; answered: boolean }
+export interface MeetingSignal { id: number; from: string; kind: "offer" | "answer"; session: string; payload: { sdp: string; hostSession?: string; session?: string } }
+export interface MeetingState {
+  today: string; time: string;
+  me: { id: string; isHost: boolean; canSee: boolean };
+  host: { id: string; name: string; session: string | null; live: boolean; ended: boolean } | null;
+  spotlight: { id: string; name: string } | null;
+  joinedCount: number;
+  signals: MeetingSignal[];
+  roster: MeetingRosterRow[] | null;
+}
+export interface MeetingAnswers { visits_today: number | null; builder_meeting: string; lead_quality: "" | "Good" | "Average" | "Poor"; lead_note: string; suggestion: string; requirements: string; remarks: string; updated_at?: string }
+export interface MeetingPerson {
+  id: string; name: string; date: string; groups: string[]; visitsDue: number; answers: MeetingAnswers | null;
+  prevReportDate: string | null;
+  prevReports: { id: string; title: string; leads: number; calls: number; positive: number; scheduled: number; done: number; walkIn: number; tokens: number }[];
+  prevMeetingDate: string | null; prevAnswers: MeetingAnswers | null;
+}
+export interface MeetingMom {
+  date: string; today: string; notes: string; notesBy: string | null; notesAt: string | null; host: string | null; startedAt: string | null; endedAt: string | null;
+  days: string[];
+  people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null }[];
+}

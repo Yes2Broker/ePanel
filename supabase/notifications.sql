@@ -316,6 +316,8 @@ begin
   if p_cron then
     perform private.make_report_reminders();
     perform private.make_visit_reminders();
+    -- Morning Meeting notification at its time (meeting.sql; skipped until it's run).
+    if to_regprocedure('private.meeting_notify_due()') is not null then execute 'select private.meeting_notify_due()'; end if;
     -- Leaderboard winners on the 1st (leaderboard.sql; skipped until it's run).
     if to_regprocedure('private.lb_announce()') is not null then execute 'select private.lb_announce()'; end if;
     -- Freeze the hot & warm list of reports whose day has ended (hot_clients.sql; skipped until it's run).
