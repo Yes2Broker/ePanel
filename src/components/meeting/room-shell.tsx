@@ -88,8 +88,8 @@ function PersonRow({ r, selected, onPick, hand }: { r: MeetingRosterRow; selecte
 }
 
 /**
- * Left column: every employee, by group (Yes2Broker, then each project). Each group folds,
- * and so does its "Not joined" part.
+ * Left column: every employee, by group (Yes2Broker, then each project), joined first.
+ * Each group folds.
  */
 export function EmployeeList({ roster, selected, onPick, handNo }: { roster: MeetingRosterRow[]; selected: string | null; onPick: (id: string) => void; handNo: (id: string) => number }) {
   const [q, setQ] = useState("");
@@ -117,7 +117,6 @@ export function EmployeeList({ roster, selected, onPick, handNo }: { roster: Mee
           const all = roster.filter((r) => r.groups.includes(g));
           const inRoom = people.filter((r) => r.joined), out = people.filter((r) => !r.joined);
           const open = searching || !closed[g];
-          const outOpen = searching || !closed[`${g}:out`];
           return (
             <div key={g} data-group={g}>
               <button type="button" onClick={() => toggle(g)} aria-expanded={open} aria-label={`${g}: ${open ? "fold" : "open"}`}
@@ -128,15 +127,7 @@ export function EmployeeList({ roster, selected, onPick, handNo }: { roster: Mee
               {open && (
                 <>
                   <ul>{inRoom.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} hand={handNo(r.id)} />)}</ul>
-                  {out.length > 0 && (
-                    <>
-                      <button type="button" onClick={() => toggle(`${g}:out`)} aria-expanded={outOpen} data-not-joined={g}
-                        className="ml-2 mt-0.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-white/40 hover:bg-white/5 hover:text-white/60">
-                        <ChevronDown className={cn("h-3 w-3 transition-transform", !outOpen && "-rotate-90")} />Not joined · {out.length}
-                      </button>
-                      {outOpen && <ul>{out.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} hand={0} />)}</ul>}
-                    </>
-                  )}
+                  <ul>{out.map((r) => <PersonRow key={r.id} r={r} selected={selected === r.id} onPick={onPick} hand={0} />)}</ul>
                 </>
               )}
             </div>
