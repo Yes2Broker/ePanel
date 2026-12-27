@@ -34,14 +34,14 @@ export function LiveTab() {
 
   if (person && i >= 0) {
     const go = (k: number) => { const n = people[k]; if (n) { setPerson(n.id); window.scrollTo({ top: 0 }); } };
-    const navBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-30";
+    const navBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-ink shadow-card hover:bg-surface disabled:opacity-40";
     return (
-      <div className="-mx-1 rounded-2xl bg-[#17181c] p-2 [color-scheme:dark] sm:mx-0" data-live-person>
-        <div className="mb-2 flex items-center gap-1 text-white">
-          <button type="button" onClick={() => setPerson(null)} className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm text-white/80 hover:bg-white/10 hover:text-white">
+      <div className="space-y-3" data-live-person>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setPerson(null)} className="flex h-10 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-medium text-ink shadow-card hover:bg-surface">
             <List className="h-4 w-4" />All
           </button>
-          <span className="flex-1 text-center text-xs tabular-nums text-white/50">{i + 1} of {people.length}</span>
+          <span className="flex-1 text-center text-xs tabular-nums text-ink-muted">{i + 1} of {people.length}</span>
           <button type="button" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous person" className={navBtn}><ChevronLeft className="h-5 w-5" /></button>
           <button type="button" onClick={() => go(i + 1)} disabled={i === people.length - 1} aria-label="Next person" className={navBtn}><ChevronRight className="h-5 w-5" /></button>
         </div>

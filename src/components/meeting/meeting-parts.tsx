@@ -122,11 +122,10 @@ export function PersonSidebar({ employeeId, date, collapsed, onCollapse, onClose
 const LEADS = ["Good", "Average", "Poor"] as const;
 
 /** Inputs on the meeting room's black theme. */
-const darkInput = "w-full rounded-xl border border-white/10 bg-[#26272c] px-3 text-sm text-white outline-none [color-scheme:dark] placeholder:text-white/35 focus:border-[#8ab4f8] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
-export function AnswerForm({ p, onSaved, dark }: { p: MeetingPerson; onSaved: () => void; dark?: boolean }) {
-  const ic = dark ? darkInput : inputCls;
-  const lbl = dark ? "text-white/55" : "text-ink-muted";
+export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => void }) {
+  const ic = inputCls;
+  const lbl = "text-ink-muted";
   const toast = useToast();
   const a = p.answers;
   const fresh = () => ({
@@ -162,31 +161,29 @@ export function AnswerForm({ p, onSaved, dark }: { p: MeetingPerson; onSaved: ()
   );
   return (
     <DraftForm draft={draft} className="space-y-2.5">
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <label className="block w-24 shrink-0"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Visits today</span>
           <input type="number" min={0} inputMode="numeric" value={visits} onChange={(e) => setVisits(e.target.value)} aria-label="Visits scheduled today" title={`${p.visitsDue} due today in their reports`} className={cn(ic, "min-h-10 py-2")} /></label>
-        <div className="min-w-0 flex-1"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Lead check</span>
-          {/* Buttons, not a dropdown: a dropdown's list would open outside the full-screen area. */}
+        <div className="min-w-[180px] flex-1"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Lead check</span>
           <div className="flex gap-1" role="radiogroup" aria-label="Lead quality">
             {LEADS.map((l) => (
               <button key={l} type="button" role="radio" aria-checked={lead === l} onClick={() => setLead(lead === l ? "" : l)}
                 className={cn("min-h-10 flex-1 rounded-xl border px-1 text-xs font-semibold transition-colors", lead === l
-                  ? l === "Good" ? "border-status-success bg-status-success text-white" : l === "Poor" ? "border-status-danger bg-status-danger text-white" : dark ? "border-[#fbbc04] bg-[#fbbc04] text-[#17181c]" : "border-ink bg-ink text-white"
-                  : dark ? "border-white/10 bg-[#26272c] text-white/80 hover:bg-[#303137]" : "border-surface-border bg-white text-ink hover:bg-surface")}>{l}</button>
+                  ? l === "Good" ? "border-status-success bg-status-success text-white" : l === "Poor" ? "border-status-danger bg-status-danger text-white" : "border-ink bg-ink text-white"
+                  : "border-surface-border bg-white text-ink hover:bg-surface")}>{l}</button>
             ))}
           </div></div>
       </div>
-      <p className={cn("-mt-1 text-[11px]", dark ? "text-white/40" : "text-ink-faint")}>{p.visitsDue} visit{p.visitsDue === 1 ? "" : "s"} due today in their reports.</p>
+      <p className={cn("-mt-1 text-[11px]", "text-ink-faint")}>{p.visitsDue} visit{p.visitsDue === 1 ? "" : "s"} due today in their reports.</p>
       <input value={leadNote} onChange={(e) => setLeadNote(e.target.value)} aria-label="Lead check note" placeholder="Lead note (optional)" maxLength={2000} className={cn(ic, "min-h-10 py-2")} />
       {area(builder, setBuilder, "Builder / other meeting (not site visits)", "Meeting with a builder or anything except site visits")}
       {area(suggestion, setSuggestion, "Suggestion", "Suggestion to help us grow faster")}
       {area(requirements, setRequirements, "Requirements", "Requirements (to make work easier and more efficient)")}
       {area(remarks, setRemarks, "Remarks", "Remarks")}
-      <div className={cn("sticky bottom-0 -mx-3 flex items-center gap-3 border-t px-3 pb-3 pt-2", dark ? "border-white/10 bg-[#1c1d21]" : "border-surface-border bg-white")}>
-        {dark
-          ? <button type="button" onClick={save} disabled={saving} className="h-11 flex-1 rounded-xl bg-[#8ab4f8] text-sm font-semibold text-[#17181c] hover:bg-[#aecbfa] disabled:opacity-50">{saving ? "Saving…" : "Save answers"}</button>
-          : <PrimaryButton onClick={save} disabled={saving} className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>}
-        {savedAt && <p className={cn("flex shrink-0 items-center gap-1 text-xs", dark ? "text-[#81c995]" : "text-status-success")} data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
+      {/* Stays in view above the phone / narrow-window bottom bar. */}
+      <div className="sticky bottom-[var(--nav-h,0px)] -mx-3 flex items-center gap-3 rounded-b-2xl border-t border-surface-border bg-white px-3 pb-3 pt-2 md:bottom-0">
+        <PrimaryButton onClick={save} disabled={saving} className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
+        {savedAt && <p className="flex shrink-0 items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
       </div>
     </DraftForm>
   );
