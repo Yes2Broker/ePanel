@@ -55,6 +55,23 @@ begin
   r := public.meeting_state(t_host, 'host-session-1', 0);
   if r -> 'signals' -> 0 ->> 'from' <> 'TST962' then fails := fails || ' host-gets-answer'; end if;
 
+  -- Hand, mic, mute everyone.
+  perform public.meeting_status(t_a, false, true);
+  x := (select v from jsonb_array_elements(public.meeting_state(t_host, 'host-session-1', 0) -> 'roster') v where v ->> 'id' = 'TST962');
+  if x ->> 'handAt' is null or (x ->> 'mic')::boolean then fails := fails || ' hand-up'; end if;
+  begin perform public.meeting_lower_hand(t_a, 'TST962'); fails := fails || ' guest-lower'; exception when insufficient_privilege then null; end;
+  perform public.meeting_status(t_a, true, true);
+  x := (select v from jsonb_array_elements(public.meeting_state(t_host, 'host-session-1', 0) -> 'roster') v where v ->> 'id' = 'TST962');
+  if x ->> 'handAt' is not null or not (x ->> 'mic')::boolean then fails := fails || ' mic-on-lowers-hand'; end if;
+  perform public.meeting_mute_all(t_host);
+  r := public.meeting_state(t_a, 'a-session-0001', 0);
+  if r ->> 'muteAllAt' is null then fails := fails || ' mute-all'; end if;
+  x := (select v from jsonb_array_elements(public.meeting_state(t_host, 'host-session-1', 0) -> 'roster') v where v ->> 'id' = 'TST962');
+  if (x ->> 'mic')::boolean then fails := fails || ' muted'; end if;
+  perform public.meeting_status(t_a, false, true);
+  perform public.meeting_lower_hand(t_host, 'TST962');
+  if public.meeting_state(t_a, 'a-session-0001', 0) -> 'me' ->> 'handAt' is not null then fails := fails || ' lowered'; end if;
+
   -- Spotlight, leave.
   perform public.meeting_spotlight(t_host, 'TST962');
   if public.meeting_state(t_a, 'a-session-0001', 0) -> 'spotlight' ->> 'id' <> 'TST962' then fails := fails || ' spotlight'; end if;

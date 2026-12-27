@@ -1,15 +1,16 @@
 "use client";
-// draft-exempt: no data entry here (Start / End, camera and microphone switches); answers are typed in PersonDetails (drafts).
+// draft-exempt: no data entry here (Start / End, camera and microphone switches); answers are typed in RoomPersonDetails (drafts).
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Megaphone, Mic, MicOff, PhoneOff, Users, Video, VideoOff, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Hand, Megaphone, Mic, MicOff, PhoneOff, Users, Video, VideoOff, X } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { HOST_VIDEO, HostHub, HostTile, getMedia, newSession } from "@/lib/meeting-rtc";
 import { time12 } from "@/lib/report-format";
 import { cn } from "@/lib/utils";
 import type { MeetingState } from "@/types";
-import { PersonDetails, VideoBox } from "@/components/meeting/meeting-parts";
+import { VideoBox } from "@/components/meeting/meeting-parts";
+import { RoomPersonDetails } from "@/components/meeting/room-details";
 import { EmployeeList, FullscreenCtrl, RoomTopBar, ctrlBtn, ctrlOff, ctrlOn, gridCols, room, useRoomFullscreen } from "@/components/meeting/room-shell";
 
 /**
@@ -52,6 +53,8 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
           }
           const live = new Map((s.roster ?? []).filter((r) => r.joined && r.session).map((r) => [r.id, r.session as string]));
           h.keepOnly(live);
+          // Everyone hears whoever has their mic on (the host passes their voice on).
+          void h.setSpeakers((s.roster ?? []).filter((r) => r.joined && r.mic).map((r) => r.id));
           // Offer to everyone in the room we aren't connected to (in parallel; one at a time per person).
           live.forEach((session, id) => {
             if (inFlight.current.has(id)) return;
@@ -104,6 +107,13 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
     tracks.forEach((t) => { t.enabled = on; });
     if (kind === "audio") setMic(on); else setCam(on);
   };
+  const lowerHand = async (id: string) => {
+    try { await api.meetingLowerHand(id); setState((s) => ({ ...s, roster: (s.roster ?? []).map((r) => (r.id === id ? { ...r, handAt: null } : r)) })); }
+    catch (e) { toast(errorMessage(e), "error"); }
+  };
+  const muteAll = async () => {
+    try { await api.meetingMuteAll(); toast("Everyone's mic is off."); } catch (e) { toast(errorMessage(e), "error"); }
+  };
   const spotlight = async (id: string | null) => {
     try { await hub.current?.spotlight(id); await api.meetingSpotlight(id); setSpot(id); } catch (e) { toast(errorMessage(e), "error"); }
   };
@@ -112,9 +122,14 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
   const nameOf = (id: string) => roster.find((r) => r.id === id)?.name ?? id;
   const other = state.host && state.host.live && state.host.id !== state.me.id ? state.host : null;
   const sorted = [...tiles].sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id)));
+  const rowOf = (id: string) => roster.find((r) => r.id === id);
+  // Raised hands, first raised first.
+  const hands = roster.filter((r) => r.joined && r.handAt).sort((a, b) => (a.handAt ?? "").localeCompare(b.handAt ?? ""));
+  const handNo = (id: string) => hands.findIndex((h) => h.id === id) + 1;
+  const talking = roster.filter((r) => r.joined && r.mic).length;
 
   return (
-    <div className={cn("fixed inset-0 flex flex-col", room.bg)} data-stage data-full={fs.full ? "" : undefined}>
+    <div className={cn("fixed inset-0 flex flex-col [color-scheme:dark]", room.bg)} data-stage data-full={fs.full ? "" : undefined}>
       <RoomTopBar state={state} live={started}>
         <button type="button" onClick={() => setShowList(!showList)} aria-pressed={showList} aria-label={showList ? "Hide employees" : "Show employees"} title="Employees"
           className={cn("flex h-10 items-center gap-1.5 rounded-full px-3 text-sm", showList ? "bg-[#8ab4f8]/20 text-white" : "text-white/70 hover:bg-white/10")}>
@@ -125,15 +140,15 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
         {/* 1. Employees */}
         {showList && (
           <aside className={cn("max-h-[40vh] shrink-0 border-b lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r", room.panel, room.line)}>
-            <EmployeeList roster={roster} selected={person} onPick={pick} />
+            <EmployeeList roster={roster} selected={person} onPick={pick} handNo={handNo} />
           </aside>
         )}
         {/* 2. The picked person: previous day report, previous meeting, today's questions */}
         {person && showDetails && (
-          <aside className="max-h-[60vh] shrink-0 overflow-y-auto bg-[#f1f3f4] p-3 lg:max-h-none lg:w-[400px]" data-details>
-            <PersonDetails employeeId={person} date={state.today} actions={<>
-              <button type="button" onClick={() => setShowDetails(false)} aria-label="Collapse side panel" title="Collapse" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface"><ChevronLeft className="h-5 w-5" /></button>
-              <button type="button" onClick={() => setPerson(null)} aria-label="Close side panel" title="Close" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface"><X className="h-5 w-5" /></button>
+          <aside className={cn("max-h-[60vh] shrink-0 overflow-y-auto border-b p-3 lg:max-h-none lg:w-[400px] lg:border-b-0 lg:border-r", room.bg, room.line)} data-details>
+            <RoomPersonDetails employeeId={person} date={state.today} actions={<>
+              <button type="button" onClick={() => setShowDetails(false)} aria-label="Collapse side panel" title="Collapse" className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"><ChevronLeft className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setPerson(null)} aria-label="Close side panel" title="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
             </>} />
           </aside>
         )}
@@ -164,6 +179,18 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
             </div>
           ) : (
             <>
+              {hands.length > 0 && (
+                <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-white/10 px-3 py-2" data-hands>
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#fdd663]"><Hand className="h-4 w-4" />Raised hands</span>
+                  {hands.map((h, i) => (
+                    <span key={h.id} className="flex shrink-0 items-center gap-1 rounded-full bg-[#fbbc04]/15 py-1 pl-1 pr-1 text-xs text-white" data-hand={h.name}>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fbbc04] text-[10px] font-bold text-[#17181c]">{i + 1}</span>
+                      <button type="button" onClick={() => pick(h.id)} className="px-1 font-medium hover:underline">{h.name}</button>
+                      <button type="button" onClick={() => lowerHand(h.id)} aria-label={`Lower ${h.name}'s hand`} title="Lower hand" className="flex h-5 w-5 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 {!sorted.length ? (
                   <div className="flex h-full items-center justify-center text-center text-sm text-white/55" data-host-empty>No one has joined yet. People appear here as they join.</div>
@@ -174,6 +201,12 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
                         <button type="button" onClick={() => pick(t.id)} className="block w-full text-left" aria-label={`Answers for ${nameOf(t.id)}`}>
                           <VideoBox stream={t.stream} label={nameOf(t.id)} className="aspect-video w-full bg-[#3c4043]">
                             {t.state !== "connected" && <span className="absolute inset-0 flex items-center justify-center text-xs text-white/70">{t.state === "failed" ? "Reconnecting…" : "Connecting…"}</span>}
+                            <span className="absolute left-2 top-2 flex gap-1">
+                              {handNo(t.id) > 0 && <span className="flex h-7 items-center gap-1 rounded-full bg-[#fbbc04] px-2 text-xs font-bold text-[#17181c]" aria-label={`Hand raised, number ${handNo(t.id)}`}><Hand className="h-3.5 w-3.5" />{handNo(t.id)}</span>}
+                              <span className={cn("flex h-7 w-7 items-center justify-center rounded-full", rowOf(t.id)?.mic ? "bg-[#34a853] text-white" : "bg-black/55 text-white/80")} aria-label={rowOf(t.id)?.mic ? "Mic on" : "Mic off"}>
+                                {rowOf(t.id)?.mic ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                              </span>
+                            </span>
                           </VideoBox>
                         </button>
                         <button type="button" onClick={() => spotlight(spot === t.id ? null : t.id)} aria-label={spot === t.id ? `Stop everyone hearing ${nameOf(t.id)}` : `Let everyone see and hear ${nameOf(t.id)}`}
@@ -195,6 +228,9 @@ export function HostRoom({ initial, onJoinAsGuest }: { initial: MeetingState; on
                 )}
                 <button type="button" onClick={() => toggle("audio")} aria-label={mic ? "Mute microphone" : "Unmute microphone"} aria-pressed={!mic} className={cn(ctrlBtn, mic ? ctrlOn : ctrlOff)}>{mic ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}</button>
                 <button type="button" onClick={() => toggle("video")} aria-label={cam ? "Turn camera off" : "Turn camera on"} aria-pressed={!cam} className={cn(ctrlBtn, cam ? ctrlOn : ctrlOff)}>{cam ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}</button>
+                <button type="button" onClick={muteAll} disabled={!talking} title="Turn everyone's mic off" className="flex h-12 items-center gap-2 rounded-full bg-[#3a3b42] px-4 text-sm font-medium text-white hover:bg-[#4a4b53] disabled:opacity-40">
+                  <MicOff className="h-4 w-4" />Mute everyone{talking ? ` (${talking})` : ""}
+                </button>
                 <FullscreenCtrl full={fs.full} onClick={fs.toggle} />
                 <button type="button" onClick={end} disabled={busy} aria-label="End meeting" title="End meeting for everyone" className={cn(ctrlBtn, ctrlOff, "w-20")}><PhoneOff className="h-5 w-5" /></button>
               </div>

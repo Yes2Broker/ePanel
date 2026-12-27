@@ -1,5 +1,5 @@
 "use client";
-// draft-exempt: no inputs here; answers keep drafts in PersonDetails.
+// draft-exempt: no inputs here; answers keep drafts in RoomPersonDetails.
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";

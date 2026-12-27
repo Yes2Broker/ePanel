@@ -578,11 +578,12 @@ export interface CplData {
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
 
 // Morning Meeting — see supabase/meeting.sql
-export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; session: string | null; firstJoinedAt: string | null; answered: boolean }
+export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; joined: boolean; session: string | null; firstJoinedAt: string | null; answered: boolean; mic: boolean; handAt: string | null }
 export interface MeetingSignal { id: number; from: string; kind: "offer" | "answer"; session: string; payload: { sdp: string; hostSession?: string; session?: string } }
 export interface MeetingState {
   today: string; time: string;
-  me: { id: string; isHost: boolean; canSee: boolean };
+  me: { id: string; isHost: boolean; canSee: boolean; handAt: string | null };
+  muteAllAt: string | null;
   host: { id: string; name: string; session: string | null; live: boolean; ended: boolean } | null;
   spotlight: { id: string; name: string } | null;
   joinedCount: number;

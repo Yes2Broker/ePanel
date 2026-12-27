@@ -75,6 +75,11 @@ create table if not exists meeting_presence (
   primary key (meeting_date, employee_id)
 );
 
+-- Mic on (others hear them through the host), hand raised (queue by time), "mute everyone".
+alter table meeting_presence add column if not exists mic_on boolean not null default false;
+alter table meeting_presence add column if not exists hand_at timestamptz;
+alter table meetings add column if not exists mute_all_at timestamptz;
+
 -- Connection messages (offer / answer). Short-lived.
 create table if not exists meeting_signals (
   id bigint generated always as identity primary key,
@@ -175,7 +180,9 @@ begin
     select 1 from meeting_presence p where p.meeting_date = v_today and p.employee_id = m.host_id and p.session = m.host_session and private.meeting_live(p));
   return jsonb_build_object(
     'today', v_today, 'time', private.meeting_setting('meeting_time', '10:00'),
-    'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me)),
+    'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me),
+            'handAt', (select hand_at from meeting_presence where meeting_date = v_today and employee_id = me.id)),
+    'muteAllAt', m.mute_all_at,
     'host', case when m.host_id is null then null else jsonb_build_object('id', m.host_id, 'name', (select name from employees where id = m.host_id),
               'session', m.host_session, 'live', v_host_live, 'ended', m.ended_at is not null) end,
     'spotlight', case when m.spotlight_id is null or not v_host_live then null else jsonb_build_object('id', m.spotlight_id, 'name', (select name from employees where id = m.spotlight_id)) end,
@@ -188,6 +195,7 @@ begin
                'off', private.day_off(e, v_today),
                'joined', p.employee_id is not null and private.meeting_live(p), 'session', case when private.meeting_live(p) then p.session end,
                'firstJoinedAt', p.first_joined_at,
+               'mic', coalesce(p.mic_on, false) and private.meeting_live(p), 'handAt', case when private.meeting_live(p) then p.hand_at end,
                'answered', exists (select 1 from meeting_answers a where a.meeting_date = v_today and a.employee_id = e.id))
              order by lower(e.name))
       from employees e left join meeting_presence p on p.meeting_date = v_today and p.employee_id = e.id
@@ -208,7 +216,7 @@ begin
     raise exception 'The meeting hasn''t started yet. Wait for the host to start it.' using errcode = '22023';
   end if;
   insert into meeting_presence (meeting_date, employee_id, session) values (v_today, me.id, p_session)
-  on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null;
+  on conflict (meeting_date, employee_id) do update set session = excluded.session, last_seen_at = now(), left_at = null, mic_on = false;
   return public.meeting_state(p_token, p_session, null);
 end $$;
 
@@ -217,7 +225,7 @@ language plpgsql volatile security definer set search_path = public, private as 
 declare
   me employees := private.session_employee(p_token);
 begin
-  update meeting_presence set left_at = now(), session = null where meeting_date = private.today() and employee_id = me.id;
+  update meeting_presence set left_at = now(), session = null, mic_on = false, hand_at = null where meeting_date = private.today() and employee_id = me.id;
 end $$;
 
 -- An offer (host -> person) or answer (person -> host). Only between the host and someone.
@@ -260,16 +268,54 @@ end $$;
 
 -- A Daily Report for the host's side panel (host + Admin), the same view as the report popup.
 create or replace function public.meeting_report(p_token text, p_report_id uuid) returns jsonb
-language plpgsql stable security definer set search_path = public, private as $$
+language plpgsql volatile security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
+  r sales_reports;
+  v_hot jsonb;
 begin
   -- Host / Admin: any report; everyone else: their own.
   if not private.meeting_can_see(me) and not exists (select 1 from sales_reports where id = p_report_id and employee_id = me.id) then
     raise exception 'Only the meeting host and Admin can see this.' using errcode = '42501';
   end if;
   if not exists (select 1 from sales_reports where id = p_report_id) then raise exception 'Report not found.' using errcode = 'P0002'; end if;
-  return private.report_detail(p_report_id) || jsonb_build_object('canEdit', false);
+  -- Hot & warm clients as they were at the end of that day (same as the report popup; no phone numbers).
+  select * into r from sales_reports where id = p_report_id;
+  v_hot := r.hot_snapshot;
+  if v_hot is null and r.deleted_at is null then
+    v_hot := case when r.report_date < private.today()
+                  then private.hc_snapshot(r.id, (r.report_date + 1)::timestamp at time zone private.tz())
+                  else private.hc_block(r, now()) end;
+  end if;
+  return private.report_detail(p_report_id) || jsonb_build_object('canEdit', false, 'hot', v_hot);
+end $$;
+
+-- Your own mic / hand. Turning the mic on lowers the hand (the host said yes).
+create or replace function public.meeting_status(p_token text, p_mic boolean, p_hand boolean) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.session_employee(p_token);
+begin
+  update meeting_presence set mic_on = coalesce(p_mic, false),
+    hand_at = case when coalesce(p_mic, false) or not coalesce(p_hand, false) then null else coalesce(hand_at, now()) end
+  where meeting_date = private.today() and employee_id = me.id;
+end $$;
+
+create or replace function public.meeting_lower_hand(p_token text, p_emp text) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_host(p_token);
+begin
+  update meeting_presence set hand_at = null where meeting_date = private.today() and employee_id = p_emp;
+end $$;
+
+create or replace function public.meeting_mute_all(p_token text) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_host(p_token);
+begin
+  update meetings set mute_all_at = now() where meeting_date = private.today();
+  update meeting_presence set mic_on = false where meeting_date = private.today() and employee_id <> me.id;
 end $$;
 
 -- Everyone working today, once a day: "join the morning meeting".
@@ -329,7 +375,8 @@ declare
   me employees := private.meeting_require_host(p_token);
 begin
   update meetings set ended_at = now(), spotlight_id = null where meeting_date = private.today();
-  update meeting_presence set left_at = now(), session = null where meeting_date = private.today() and employee_id = me.id;
+  update meeting_presence set mic_on = false, hand_at = null where meeting_date = private.today();
+  update meeting_presence set left_at = now(), session = null, mic_on = false, hand_at = null where meeting_date = private.today() and employee_id = me.id;
 end $$;
 
 -- Let everyone see and hear one person (null = nobody).
@@ -469,7 +516,7 @@ begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('meeting_state','meeting_join','meeting_leave','meeting_signal','meeting_start','meeting_end',
-      'meeting_spotlight','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_settings_get','meeting_settings_save','meeting_session_ok','meeting_report')
+      'meeting_spotlight','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_settings_get','meeting_settings_save','meeting_session_ok','meeting_report','meeting_status','meeting_lower_hand','meeting_mute_all')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

@@ -6,15 +6,17 @@
  *   person  <--"spotlight" person--  host     (the one the host lets everyone see and hear;
  *                                              the host forwards that person's tracks)
  *
- * The host makes one connection per person and sends the offer; each connection has four
+ * The host makes one connection per person and sends the offer; each connection has
  * m-lines in a fixed order: 0 host/person video, 1 host/person audio, 2 spotlight video,
- * 3 spotlight audio. Offers and answers go through the database (meeting_signal /
+ * 3.. speaker audio (up to SPEAKER_SLOTS people whose mic is on: everyone hears them;
+ * the host passes their voice on). Mics start off, so usually only one or two are used. Offers and answers go through the database (meeting_signal /
  * meeting_state) with full ICE (no trickle), so one message each way is enough.
  */
 
 export const GUEST_VIDEO: MediaTrackConstraints = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 15 } };
 export const HOST_VIDEO: MediaTrackConstraints = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20, max: 24 } };
 const GUEST_BPS = 150_000;
+export const SPEAKER_SLOTS = 6;
 const HOST_BPS = 450_000;
 /** A connection not up by then is started again. */
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -58,7 +60,7 @@ const indexOf = (pc: RTCPeerConnection, t: RTCRtpTransceiver) => pc.getTransceiv
 // ---------------------------------------------------------------------------
 // Person (guest)
 // ---------------------------------------------------------------------------
-export interface GuestMedia { host: MediaStream | null; spotlight: MediaStream | null }
+export interface GuestMedia { host: MediaStream | null; spotlight: MediaStream | null; voices: MediaStream[] }
 
 export class GuestLink {
   pc: RTCPeerConnection | null = null;
@@ -66,6 +68,7 @@ export class GuestLink {
   private startedAt = 0;
   private host = new MediaStream();
   private spot = new MediaStream();
+  private voices: MediaStream[] = [];
 
   constructor(private ice: RTCIceServer[], private local: MediaStream, private onMedia: (m: GuestMedia) => void, private onState: (s: RTCPeerConnectionState | "waiting") => void) {}
 
@@ -74,9 +77,15 @@ export class GuestLink {
     this.close();
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     this.pc = pc; this.hostSession = hostSession ?? null; this.startedAt = Date.now();
-    this.host = new MediaStream(); this.spot = new MediaStream();
+    this.host = new MediaStream(); this.spot = new MediaStream(); this.voices = [];
     pc.ontrack = (e) => {
       const i = indexOf(pc, e.transceiver);
+      if (i >= 3) {   // a speaker's voice (one stream per slot, each played on its own)
+        const v = new MediaStream([e.track]);
+        this.voices[i - 3] = v;
+        this.emit();
+        return;
+      }
       const target = i <= 1 ? this.host : this.spot;
       target.getTracks().filter((t) => t.kind === e.track.kind).forEach((t) => target.removeTrack(t));
       target.addTrack(e.track);
@@ -98,7 +107,7 @@ export class GuestLink {
 
   private emit() {
     // The spotlight m-lines always exist; the page shows them only while the host has someone in the spotlight.
-    this.onMedia({ host: this.host.getTracks().length ? this.host : null, spotlight: this.spot.getTracks().length ? this.spot : null });
+    this.onMedia({ host: this.host.getTracks().length ? this.host : null, spotlight: this.spot.getTracks().length ? this.spot : null, voices: this.voices.filter(Boolean) });
   }
 
   /** True when the connection should be started again (failed, or never came up). */
@@ -110,7 +119,7 @@ export class GuestLink {
 
   close() {
     this.pc?.close(); this.pc = null; this.hostSession = null;
-    this.onMedia({ host: null, spotlight: null });
+    this.onMedia({ host: null, spotlight: null, voices: [] });
   }
 }
 
@@ -123,6 +132,7 @@ export interface HostTile { id: string; stream: MediaStream; state: RTCPeerConne
 export class HostHub {
   private peers = new Map<string, Peer>();
   private spotId: string | null = null;
+  private speakers: string[] = [];
 
   constructor(private ice: RTCIceServer[], private local: MediaStream, private onChange: (tiles: HostTile[]) => void) {}
 
@@ -147,17 +157,17 @@ export class HostHub {
     const t0 = v ? pc.addTransceiver(v, { direction: "sendrecv", streams: [this.local] }) : pc.addTransceiver("video", { direction: "recvonly" });
     if (a) pc.addTransceiver(a, { direction: "sendrecv", streams: [this.local] }); else pc.addTransceiver("audio", { direction: "recvonly" });
     pc.addTransceiver("video", { direction: "sendonly" });
-    pc.addTransceiver("audio", { direction: "sendonly" });
+    for (let k = 0; k < SPEAKER_SLOTS; k++) pc.addTransceiver("audio", { direction: "sendonly" });
     pc.ontrack = (e) => {
       if (indexOf(pc, e.transceiver) > 1) return;
       peer.remote.getTracks().filter((t) => t.kind === e.track.kind).forEach((t) => peer.remote.removeTrack(t));
       peer.remote.addTrack(e.track);
-      // A new person's tracks: forward them if they're the spotlight.
-      if (this.spotId === id) void this.applySpot();
+      // A new person's tracks: pass them on if they're the spotlight or speaking.
+      if (this.spotId === id || this.speakers.includes(id)) void this.applySpot();
       this.changed();
     };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === "connected" && this.spotId) void this.applySpot(); this.changed(); };
-    if (this.spotId && this.spotId !== id) await this.forwardTo(peer);
+    pc.onconnectionstatechange = () => { if (pc.connectionState === "connected" && (this.spotId || this.speakers.length)) void this.applySpot(); this.changed(); };
+    if (this.spotId || this.speakers.length) await this.forwardTo(peer);
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
     await capBitrate(t0.sender, HOST_BPS);
@@ -190,12 +200,25 @@ export class HostHub {
   async spotlight(id: string | null) { this.spotId = id; await this.applySpot(); }
   get spotlightId() { return this.spotId; }
 
+  /** People whose mic is on: everyone hears them (first SPEAKER_SLOTS). */
+  async setSpeakers(ids: string[]) {
+    const next = ids.slice(0, SPEAKER_SLOTS);
+    if (next.join() === this.speakers.join()) return;
+    this.speakers = next;
+    await this.applySpot();
+  }
+
   private async forwardTo(p: Peer) {
     const src = this.spotId ? this.peers.get(this.spotId)?.remote : null;
     const tr = p.pc.getTransceivers();
     const own = p.id === this.spotId;
     await tr[2]?.sender.replaceTrack(!own && src ? src.getVideoTracks()[0] ?? null : null).catch(() => {});
-    await tr[3]?.sender.replaceTrack(!own && src ? src.getAudioTracks()[0] ?? null : null).catch(() => {});
+    // Each speaker's voice, except to themselves.
+    for (let k = 0; k < SPEAKER_SLOTS; k++) {
+      const who = this.speakers[k];
+      const track = who && who !== p.id ? this.peers.get(who)?.remote.getAudioTracks()[0] ?? null : null;
+      await tr[3 + k]?.sender.replaceTrack(track).catch(() => {});
+    }
   }
   private async applySpot() { for (const p of Array.from(this.peers.values())) await this.forwardTo(p); }
 
