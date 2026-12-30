@@ -6,7 +6,7 @@ import {
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
   PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
-  HotClient, HotClientInput, HotReportBlock, HotChange, ReportVisit,
+  HotClient, HotClientInput, HotReportBlock, HotChange, ReportVisit, TaExtraInput,
 } from "@/types";
 
 /**
@@ -158,6 +158,9 @@ export const api = {
   closuresList: (from: string | null, to: string | null) => rpc<ClosureList>("closures_list", { p_from: from, p_to: to }),
   closureSave: (c: Record<string, unknown>) => rpc<string>("closure_save", { p: c }),
   travelAllowance: (month: string, employee: string | null) => rpc<TaMonth>("travel_allowance", { p_month: `${month}-01`, p_employee: employee }),
+  /** Admin / HR: add or change extra kilometres (builder meeting etc.). */
+  taExtraSave: (p: TaExtraInput) => rpc<string>("ta_extra_save", { p }),
+  taExtraDelete: (id: string) => rpc<void>("ta_extra_delete", { p_id: id }),
   employeeKmRateSet: (id: string, rate: number) => rpc<void>("employee_km_rate_set", { p_id: id, p_rate: rate }),
   svList: (from: string | null, to: string | null) => rpc<SvVisit[]>("sv_visits_list", { p_from: from, p_to: to }),
   svHistory: (visitId: string) => rpc<SvVisit[]>("sv_history", { p_visit: visitId }),

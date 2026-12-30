@@ -512,8 +512,16 @@ export interface ListPage { items: ListItem[]; unlinked: { name: string; used: n
 
 // Travel allowance (supabase/travel_allowance.sql)
 export interface TaRow {
-  /** The "Visit done by" person, when someone else travelled (employee = who travelled). */ doneBy?: string; id: string; date: string; employeeId: string | null; employee: string; group: string; customer: string; projects: string[]; km: number; rate: number; amount: number }
-export interface TaMonth { admin: boolean; rows: TaRow[]; total: number; employees: { id: string; name: string }[] }
+  /** The "Visit done by" person, when someone else travelled (employee = who travelled). */ doneBy?: string;
+  /** "Extra" = kilometres added by Admin / HR (builder meeting etc.); customer holds the reason. */ kind?: "Visit" | "Extra"; reason?: string; id: string; date: string; employeeId: string | null; employee: string; group: string; customer: string; projects: string[]; km: number; rate: number; amount: number }
+export interface TaMonth {
+  admin: boolean; rows: TaRow[]; total: number; employees: { id: string; name: string }[];
+  /** Admin / HR: add, edit and delete extra kilometres (supabase/ta_extra_km.sql). */ canAddKm?: boolean;
+  extras?: TaExtra[]; projects?: { id: string; name: string }[];
+}
+/** An extra kilometre entry. rate / amount: null for HR looking at someone else's. */
+export interface TaExtra { id: string; date: string; employeeId: string; employee: string; projectId: string; project: string; km: number; reason: string; rate: number | null; amount: number | null; addedBy: string | null }
+export interface TaExtraInput { id?: string; date: string; employeeId: string; projectId: string; km: string; reason: string }
 
 // Closures (supabase/closures.sql)
 export const PROPERTY_KINDS = ["Flat", "Bungalow", "Row House", "Villa", "Penthouse", "Shop", "Office", "Showroom", "Plot", "Land", "Warehouse", "Other"] as const;
