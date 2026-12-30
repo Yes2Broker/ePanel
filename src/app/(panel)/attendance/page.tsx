@@ -39,7 +39,7 @@ function AttendanceInner() {
     paid: "Days off that count as paid leave: festivals, birthdays and so on.",
     salary: "Salary sheet",
     mine: "Late after 10:30 (first 2 a month free, then ½ day each). Under 8 hours = ½ day.",
-    travel: isAdmin ? "Site visit kilometres and extra kilometres × each rate. Everyone, or one person." : "Your site visit kilometres and extra kilometres × your rate.",
+    travel: isManager ? "Site visit kilometres and extra kilometres × each rate. Everyone, or one person." : "Your site visit kilometres and extra kilometres × your rate.",
   }[tab];
 
   return (

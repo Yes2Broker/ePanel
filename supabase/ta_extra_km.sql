@@ -4,9 +4,8 @@
 --     (Site Visits project list, required), KM (0.1 to 500), Reason (required).
 --   * Amount = KM x the employee's rate per km, saved with the entry (like visits). Changing
 --     the employee takes the new person's rate; changing KM keeps the saved rate.
---   * Attendance > Travel allowance counts these with the Site Visit kilometres. Who sees
---     amounts is unchanged: Admin everyone, everyone else only their own. HR also gets the
---     list of extra entries to manage, without other people's rate / amount.
+--   * Attendance > Travel allowance counts these with the Site Visit kilometres. Admin and HR
+--     see everyone's (or one person's), with rates and amounts; everyone else only their own.
 -- Run after sv_travelled_by.sql (re-run this file after re-running sv_travelled_by.sql,
 -- travel_allowance.sql or closures.sql). Safe to re-run; deletes nothing.
 -- ===========================================================================
@@ -89,23 +88,21 @@ begin
   if not found then raise exception 'Entry not found.' using errcode = 'P0002'; end if;
 end $$;
 
--- Attendance > Travel allowance: one month. Admin: everyone, or p_employee. Everyone else
--- (HR too): only their own rows and total. Rows: Site Visits with km + extra entries.
--- Admin / HR also get 'extras' (every extra entry that month, for the manage list; rate and
--- amount only for Admin or the person's own) and the employee / project pickers.
+-- Attendance > Travel allowance: one month. Admin and HR: everyone, or p_employee. Everyone
+-- else: only their own rows and total. Rows: Site Visits with km + extra entries.
+-- Admin / HR also get 'extras' (the extra entries that month, for the manage list) and the
+-- employee / project pickers. 'admin' = may see everyone (kept as the name the page reads).
 create or replace function public.travel_allowance(p_token text, p_month date, p_employee text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
-  v_admin boolean := me.role = 'Admin';
   v_mgr boolean := private.ta_extra_manager(me);
-  v_emp text := case when me.role = 'Admin' then nullif(trim(coalesce(p_employee, '')), '') else me.id end;
-  v_list_emp text := case when v_mgr then nullif(trim(coalesce(p_employee, '')), '') else me.id end;
+  v_emp text := case when v_mgr then nullif(trim(coalesce(p_employee, '')), '') else me.id end;
   v_from date := date_trunc('month', coalesce(p_month, private.today()))::date;
   v_to date := (date_trunc('month', coalesce(p_month, private.today())) + interval '1 month - 1 day')::date;
 begin
   return jsonb_build_object(
-    'admin', v_admin,
+    'admin', v_mgr,
     'canAddKm', v_mgr,
     'rows', coalesce((
       select jsonb_agg(x.j order by x.d, x.c) from (
@@ -134,12 +131,11 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', t.id, 'date', t.entry_date, 'employeeId', t.employee_id, 'employee', e.name, 'projectId', t.project_id, 'project', p.name,
         'km', t.km, 'reason', t.reason,
-        'rate', case when v_admin or t.employee_id = me.id then t.rate_per_km end,
-        'amount', case when v_admin or t.employee_id = me.id then t.amount end,
+        'rate', t.rate_per_km, 'amount', t.amount,
         'addedBy', (select name from employees where id = coalesce(t.updated_by, t.created_by)))
         order by t.entry_date desc, t.created_at desc)
       from ta_extra_km t join employees e on e.id = t.employee_id join lists_projects p on p.id = t.project_id
-      where t.entry_date between v_from and v_to and (v_list_emp is null or t.employee_id = v_list_emp)), '[]'::jsonb) else '[]'::jsonb end,
+      where t.entry_date between v_from and v_to and (v_emp is null or t.employee_id = v_emp)), '[]'::jsonb) else '[]'::jsonb end,
     'employees', case when v_mgr then coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name) order by e.name)
                                                 from employees e where e.status = 'Active' and e.role <> 'Admin'), '[]'::jsonb) else '[]'::jsonb end,
     'projects', case when v_mgr then coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name))

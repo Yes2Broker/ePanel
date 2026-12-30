@@ -519,7 +519,7 @@ export interface TaMonth {
   /** Admin / HR: add, edit and delete extra kilometres (supabase/ta_extra_km.sql). */ canAddKm?: boolean;
   extras?: TaExtra[]; projects?: { id: string; name: string }[];
 }
-/** An extra kilometre entry. rate / amount: null for HR looking at someone else's. */
+/** An extra kilometre entry (Admin / HR manage list). */
 export interface TaExtra { id: string; date: string; employeeId: string; employee: string; projectId: string; project: string; km: number; reason: string; rate: number | null; amount: number | null; addedBy: string | null }
 export interface TaExtraInput { id?: string; date: string; employeeId: string; projectId: string; km: string; reason: string }
 

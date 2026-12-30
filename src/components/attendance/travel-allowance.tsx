@@ -22,8 +22,8 @@ const ExtraChip = () => <span className="ml-1.5 inline-block whitespace-nowrap r
 /**
  * Attendance > Travel allowance: one row per Site Visit with kilometres (km x the visit's saved rate),
  * plus extra kilometres Admin / HR add (builder meeting etc.; "Extra KM").
- * Admin sees everyone (with an employee filter); everyone else, HR included, only their own (the
- * database decides: supabase/travel_allowance.sql).
+ * Admin and HR see everyone (with an employee filter); everyone else only their own (the
+ * database decides: supabase/ta_extra_km.sql).
  */
 export function TravelAllowance() {
   const [month, setMonth] = useState(todayISO().slice(0, 7));

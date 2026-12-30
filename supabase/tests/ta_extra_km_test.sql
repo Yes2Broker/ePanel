@@ -46,11 +46,17 @@ begin
     then fails := fails || ' own-row'; end if;
   if (r ->> 'total')::numeric < 75 or (r ->> 'canAddKm')::boolean or jsonb_array_length(r -> 'extras') <> 0 then fails := fails || ' own-total'; end if;
 
-  -- HR: manage list has it, but not A's rate / amount; HR's own rows don't include A.
+  -- HR: sees everyone's, with rate and amount, and can filter by person.
   r := public.travel_allowance(t_hr, d, null);
   x := (select v from jsonb_array_elements(r -> 'extras') v where v ->> 'id' = v_id::text);
-  if x is null or x -> 'amount' <> 'null'::jsonb or x -> 'rate' <> 'null'::jsonb or not (r ->> 'canAddKm')::boolean then fails := fails || ' hr-list'; end if;
-  if exists (select 1 from jsonb_array_elements(r -> 'rows') v where v ->> 'id' = v_id::text) then fails := fails || ' hr-rows'; end if;
+  if x is null or (x ->> 'amount')::numeric <> 75 or (x ->> 'rate')::numeric <> 6 or not (r ->> 'canAddKm')::boolean or not (r ->> 'admin')::boolean then fails := fails || ' hr-list'; end if;
+  if not exists (select 1 from jsonb_array_elements(r -> 'rows') v where v ->> 'id' = v_id::text) then fails := fails || ' hr-rows'; end if;
+  r := public.travel_allowance(t_hr, d, 'TST984');
+  if exists (select 1 from jsonb_array_elements(r -> 'rows') v where v ->> 'id' = v_id::text) then fails := fails || ' hr-filter'; end if;
+  -- An employee asking for someone else still gets only their own.
+  r := public.travel_allowance(t_a, d, 'TST984');
+  if not exists (select 1 from jsonb_array_elements(r -> 'rows') v where v ->> 'id' = v_id::text) then fails := fails || ' emp-own'; end if;
+  r := public.travel_allowance(t_hr, d, null);
   if jsonb_array_length(r -> 'projects') < 1 or jsonb_array_length(r -> 'employees') < 1 then fails := fails || ' hr-pickers'; end if;
 
   -- Admin sees amount; filter by person.
