@@ -57,7 +57,7 @@ export default function AdminPermissionsPage() {
   };
 
   return (
-    <div className="space-y-4 pt-2 md:space-y-5 md:pt-4">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader title="Permissions" subtitle="Choose which modules an employee can access. Changes apply on their next page load." />
       <ErrorBanner message={employees.error} onRetry={employees.reload} />
 

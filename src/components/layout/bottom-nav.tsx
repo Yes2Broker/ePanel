@@ -101,7 +101,7 @@ export function BottomNav() {
   const attUpdated = (useAttUpdates().data?.length ?? 0) > 0;
 
   if (!user) return null;
-  const { bar, more } = bottomNavFor(user, permissions);
+  const { bar, more, moreGroups } = bottomNavFor(user, permissions);
   const moreActive = more.some((i) => isActivePath(i, pathname));
 
   return (
@@ -132,8 +132,11 @@ export function BottomNav() {
 
       {more.length > 0 && (
         <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="More" size="sm" bodyClassName="p-2">
-          <ul className="space-y-0.5">
-            {more.map((item) => {
+          {moreGroups.map((g) => (
+          <div key={g.label} className="mb-1 last:mb-0">
+          <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-ink-faint">{g.label}</p>
+          <ul className="space-y-0.5" aria-label={g.label}>
+            {g.items.map((item) => {
               const Icon = item.icon;
               const active = isActivePath(item, pathname);
               return (
@@ -154,6 +157,8 @@ export function BottomNav() {
               );
             })}
           </ul>
+          </div>
+          ))}
         </Modal>
       )}
     </>

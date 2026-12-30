@@ -64,7 +64,7 @@ export default function ClosuresPage() {
 
   if (!allowed) return <EmptyState icon={Handshake} title="Closures aren't turned on for you" text="Ask Admin to switch on Closures – view." />;
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Closures" subtitle={period === "monthly" ? "Closed deals in the chosen month, newest first." : "All closed deals, newest first."} actions={list.data?.canEdit ? <PrimaryButton onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add closure</PrimaryButton> : undefined} />
       <div className="flex flex-wrap items-center gap-2">
         <Select value={period} onChange={(v) => setPeriod(v as "lifetime" | "monthly")} ariaLabel="Period" options={[{ value: "lifetime", label: "Lifetime" }, { value: "monthly", label: "Monthly" }]} />

@@ -62,16 +62,21 @@ export function navFor(user: Employee, permissions: Permissions | null): NavItem
   return present([i.dashboard, i.meetingMom, i.employees, i.assets, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions, i.profile, i.settings]);
 }
 
-/** Desktop sidebar, grouped. Sections the person has no pages in are left out. */
+/** The page groups, by job. Used by the sidebar and the phone "More" sheet. */
+function groupsFor(i: ReturnType<typeof itemsFor>) {
+  return [
+    { label: "Home", items: present([i.dashboard]) },
+    { label: "Sales", items: present([i.reports, i.siteVisits, i.closures, i.builderData, i.costPerLead]) },
+    { label: "Team", items: present([i.attendance, i.leave, i.meetingMom, i.performance, i.leaderboard]) },
+    { label: "Admin", items: present([i.employees, i.assets, i.permissions, i.lists, i.analytics]) },
+  ];
+}
+
+/** Desktop sidebar, grouped by job. Groups the person has no pages in are left out. */
 export function navSectionsFor(user: Employee, permissions: Permissions | null) {
   const i = itemsFor(user, permissions);
   return {
-    sections: [
-      { label: "Main", items: present([i.dashboard]) },
-      { label: "Work", items: present([i.meetingMom, i.attendance, i.reports, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leave, i.leaderboard]) },
-      { label: "People", items: present([i.employees, i.assets, i.lists, i.permissions]) },
-      { label: "Tools", items: present([i.builderData, i.analytics]) },
-    ].filter((s) => s.items.length),
+    sections: groupsFor(i).filter((s) => s.items.length),
     bottom: present([i.profile, i.settings]),
   };
 }
@@ -81,15 +86,15 @@ export function navSectionsFor(user: Employee, permissions: Permissions | null) 
  * Profile, Settings, Install app and Log out live in the avatar menu). Everyone gets Dashboard, Reports, Attendance and
  * Leave when they have them; HR and Admin find Employees at the top of More.
  */
-export function bottomNavFor(user: Employee, permissions: Permissions | null): { bar: NavItem[]; more: NavItem[] } {
+export function bottomNavFor(user: Employee, permissions: Permissions | null): { bar: NavItem[]; more: NavItem[]; moreGroups: { label: string; items: NavItem[] }[] } {
   const i = itemsFor(user, permissions);
   const live = (item: NavItem | false) => !!item && !item.comingSoon && item;
-  const bar = present([i.dashboard, live(i.reports), live(i.attendance), live(i.leave)]);
+  // Dashboard, Reports, Attendance, then Site Visits (or Leave when there are no visits).
+  const bar = present([i.dashboard, live(i.reports), live(i.attendance), live(i.siteVisits) || live(i.leave)]);
   if (bar.length < 3) bar.push(i.profile);
   const inBar = new Set(bar.map((b) => b.href));
-  const more = present([i.meetingMom, i.employees, i.assets, i.reports, i.leave, i.attendance, i.siteVisits, i.closures, i.costPerLead, i.performance, i.leaderboard, i.builderData, i.analytics, i.lists, i.permissions])
-    .filter((m) => !inBar.has(m.href));
-  return { bar, more };
+  const moreGroups = groupsFor(i).map((g) => ({ label: g.label, items: g.items.filter((m) => !inBar.has(m.href)) })).filter((g) => g.items.length);
+  return { bar, more: moreGroups.flatMap((g) => g.items), moreGroups };
 }
 
 export function isActivePath(item: NavItem, pathname: string) {

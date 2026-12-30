@@ -40,7 +40,7 @@ export default function SiteVisitsPage() {
 
   if (!allowed) return <EmptyState icon={MapPin} title="Site Visits are for group members and Admin" />;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader title="Site Visits" subtitle={m ? (m.manager ? "All groups" : group ? `${group.name}${leads ? " · you lead this group" : " · view only"}` : undefined) : undefined} />
       {meta.error ? <ErrorBanner message={meta.error} onRetry={meta.reload} /> : !m ? <Skeleton className="h-64" /> : (
         <>

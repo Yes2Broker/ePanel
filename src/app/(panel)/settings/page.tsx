@@ -17,7 +17,7 @@ export default function SettingsPage() {
   const { canInstall, install, installed } = usePwa();
 
   return (
-    <div className="max-w-2xl space-y-4 pt-2 md:space-y-6 md:pt-4">
+    <div className="max-w-2xl space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader title="Settings" subtitle="Personalize how your panel looks on this device." />
 
       <Card className="p-4 sm:p-5">

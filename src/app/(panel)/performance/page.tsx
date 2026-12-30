@@ -59,7 +59,7 @@ export default function PerformancePage() {
   if (!isAdmin) return <EmptyState icon={Award} title="Performance is for Admin" text="Your own fortnight row is on your dashboard." />;
   const d = rep.data;
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end." />
       {/* Own row, so the buttons wrap on a phone instead of squeezing the title. */}
       <div className="flex flex-wrap gap-2">

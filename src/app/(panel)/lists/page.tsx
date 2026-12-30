@@ -36,7 +36,7 @@ export default function ListsPage() {
   if (!allowed) return <EmptyState icon={ListChecks} title="Lists are for Admin only" />;
   return (
     // pb-20: the last row's switch stays clear of the floating Assist button.
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Lists" subtitle="Names picked across the panel. Renames and merges show everywhere at once." />
       <Tabs tabs={TABS.map((t) => ({ value: t.value, label: t.label }))} value={tab} onChange={setTab} />
       <ListTab key={tab} kind={tab} one={TABS.find((t) => t.value === tab)!.one} />

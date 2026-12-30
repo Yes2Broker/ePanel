@@ -2,7 +2,8 @@
 
 import { Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileText, Upload } from "lucide-react";
+import { ArrowLeft, FileText, Settings2, Upload } from "lucide-react";
+import { SecondaryButton } from "@/components/ui/button";
 import { EmptyState, Loading, PageHeader, Tabs } from "@/components/ui/page";
 import { OverflowMenu } from "@/components/ui/overflow-menu";
 import { ReportSummaryById } from "@/components/reports/report-summary";
@@ -28,13 +29,16 @@ function ReportsInner() {
   const options = useApi(() => api.reportOptions());
 
   const canFileAny = (options.data?.length ?? 0) > 0;
+  // Daily work in the tabs; setup (Projects, Email, WhatsApp) behind the Setup button.
+  const setupTabs: { value: Tab; label: string }[] = isManager ? [
+    { value: "projects", label: "Projects" },
+    ...(isAdmin ? [{ value: "email" as Tab, label: "Email" }, { value: "whatsapp" as Tab, label: "WhatsApp" }] : []),
+  ] : [];
   const tabs: { value: Tab; label: string }[] = isManager ? [
     { value: "summary", label: "Summary" },
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
     { value: "visits", label: "Site visits" },
-    { value: "projects", label: "Projects" },
-    ...(isAdmin ? [{ value: "email" as Tab, label: "Email" }, { value: "whatsapp" as Tab, label: "WhatsApp" }] : []),
   ] : canFileAny ? [
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
@@ -42,7 +46,8 @@ function ReportsInner() {
   ] : [];
   const requested = q.get("tab") as Tab | null;
   // HR/Admin open on the Summary; employees only have their reports.
-  const tab: Tab = requested && tabs.some((t) => t.value === requested) ? requested : isManager ? "summary" : "reports";
+  const tab: Tab = requested && [...tabs, ...setupTabs].some((t) => t.value === requested) ? requested : isManager ? "summary" : "reports";
+  const inSetup = setupTabs.some((t) => t.value === tab);
   const setTab = (t: Tab) => router.replace(`${pathname}?tab=${t}`);
   const openId = q.get("open");
   const canFile = (options.data?.length ?? 0) > 0;
@@ -60,16 +65,19 @@ function ReportsInner() {
   return (
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader
-        title="Daily Reports"
+        title={inSetup ? "Daily Reports setup" : "Daily Reports"}
         subtitle={subtitle}
-        actions={(canFile || isAdmin) && (
+        actions={inSetup ? (
+          <SecondaryButton onClick={() => setTab(isManager ? "summary" : "reports")}><ArrowLeft className="h-4 w-4" />Back to reports</SecondaryButton>
+        ) : (canFile || isAdmin || setupTabs.length > 0) && (
           <>
+            {setupTabs.length > 0 && <SecondaryButton onClick={() => setTab("projects")}><Settings2 className="h-4 w-4" />Setup</SecondaryButton>}
             {canFile && <NewReportButton options={options.data!} />}
             {isAdmin && <OverflowMenu items={[{ href: "/reports/import", label: "Import old data", icon: Upload }]} />}
           </>
         )}
       />
-      {tabs.length > 0 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
+      {inSetup ? (setupTabs.length > 1 && <Tabs tabs={setupTabs} value={tab} onChange={setTab} />) : tabs.length > 0 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
       {tab === "reports" && (!isManager && options.data && !canFile ? (
         <EmptyState icon={FileText} title="No daily reports assigned to you" text="Ask HR or Admin to give you access to the Normal or Sole Selling report." />
       ) : <ReportsTable manager={isManager} />)}

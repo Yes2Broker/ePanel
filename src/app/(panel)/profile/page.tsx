@@ -47,7 +47,7 @@ export default function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="max-w-3xl space-y-4 pt-1 md:space-y-6 md:pt-4">
+    <div className="max-w-3xl space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader title="My Profile" subtitle="Contact HR or Admin to update these details." />
 
       <Card className={cn("p-4 sm:p-5", needsPhoto && "ring-2 ring-brand ring-offset-2 ring-offset-surface")}>

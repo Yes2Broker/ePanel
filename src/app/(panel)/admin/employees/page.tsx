@@ -100,7 +100,7 @@ export default function AdminEmployeesPage() {
   };
 
   return (
-    <div className="space-y-4 pt-2 md:space-y-5 md:pt-4">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4">
       <PageHeader
         title="Employees"
         subtitle={loading && !data ? "Loading…" : `${filtered.length} of ${employees.length} employees`}

@@ -62,7 +62,7 @@ export default function CostPerLeadPage() {
   const platformOpts = (d?.platforms ?? []).map((p) => ({ value: p.id, label: p.name }));
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
           <CplUploadButton onDone={q.reload} />
