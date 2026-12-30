@@ -6,7 +6,7 @@ import {
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
   PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
-  HotClient, HotClientInput, HotReportBlock, HotChange,
+  HotClient, HotClientInput, HotReportBlock, HotChange, ReportVisit,
 } from "@/types";
 
 /**
@@ -229,6 +229,8 @@ export const api = {
       p_project: args.projectId ?? null, p_date: args.date ?? null, p_payload: args.payload,
       ...(args.hot?.length ? { p_hot: args.hot } : {}),
     }),
+  /** Daily Reports -> Site visits: "Site visit done" + walk-ins. Own only, or everyone for HR / Admin (report_visits.sql). */
+  reportVisits: (from: string, to: string, employeeId: string | null) => rpc<ReportVisit[]>("report_visits_list", { p_from: from, p_to: to, p_employee: employeeId }),
   hotClients: (employeeId: string | null) => rpc<HotClient[]>("hot_clients_list", { p_employee: employeeId }),
   hotClientSave: (data: HotClientInput) => rpc<HotClient>("hot_client_save", { p_data: data }),
   hotClientHistory: (id: string) => rpc<HotChange[]>("hot_client_history", { p_id: id }),

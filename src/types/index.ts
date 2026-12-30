@@ -597,3 +597,6 @@ export interface MeetingMom {
   days: string[];
   people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null }[];
 }
+
+/** Daily Reports -> Site visits (report_visits.sql). type: a "Site visit done" or a Sole Selling walk-in. */
+export interface ReportVisit { id: string; date: string; employeeId: string; employee: string; report: string; client: string; time: string | null; type: "Visit" | "Walk-in"; reportId: string | null }

@@ -8,6 +8,7 @@ import { OverflowMenu } from "@/components/ui/overflow-menu";
 import { ReportSummaryById } from "@/components/reports/report-summary";
 import { ReportsTable, NewReportButton } from "@/components/reports/reports-table";
 import { HotClientsTab } from "@/components/reports/hot-clients";
+import { ReportVisitsTab } from "@/components/reports/report-visits";
 import { TeamSummary } from "@/components/reports/team-reports";
 import { ProjectsPanel } from "@/components/reports/projects-panel";
 import { EmailSettings } from "@/components/reports/email-settings";
@@ -16,7 +17,7 @@ import { useSession } from "@/context/session-context";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 
-type Tab = "reports" | "summary" | "hot" | "projects" | "email" | "whatsapp";
+type Tab = "reports" | "summary" | "hot" | "visits" | "projects" | "email" | "whatsapp";
 
 function ReportsInner() {
   const { user, isManager } = useSession();
@@ -31,11 +32,13 @@ function ReportsInner() {
     { value: "summary", label: "Summary" },
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
+    { value: "visits", label: "Site visits" },
     { value: "projects", label: "Projects" },
     ...(isAdmin ? [{ value: "email" as Tab, label: "Email" }, { value: "whatsapp" as Tab, label: "WhatsApp" }] : []),
   ] : canFileAny ? [
     { value: "reports", label: "Reports" },
     { value: "hot", label: "Hot & warm clients" },
+    { value: "visits", label: "Site visits" },
   ] : [];
   const requested = q.get("tab") as Tab | null;
   // HR/Admin open on the Summary; employees only have their reports.
@@ -48,6 +51,7 @@ function ReportsInner() {
     reports: isManager ? "Everyone's reports. View, edit or check the history of any report." : "Your daily reports. You can edit a report for 24 hours after sending it.",
     summary: "Today and month-to-date totals per person and report.",
     hot: isManager ? "Everyone's customers expected to close soon." : "Customers you expect to close soon. Changes show in that day's report.",
+    visits: isManager ? "Everyone's site visits marked done in the daily reports, and Sole Selling walk-ins." : "Your site visits marked done in your daily reports, and walk-ins.",
     projects: "Sole selling projects.",
     email: "Who gets the daily report email, and when.",
     whatsapp: "The daily and fortnight reports on WhatsApp, after the 10 PM email.",
@@ -71,6 +75,7 @@ function ReportsInner() {
       ) : <ReportsTable manager={isManager} />)}
       {tab === "summary" && isManager && <TeamSummary />}
       {tab === "hot" && <HotClientsTab isManager={isManager} />}
+      {tab === "visits" && <ReportVisitsTab isManager={isManager} onOpenReport={(id) => router.replace(`${pathname}?tab=visits&open=${id}`)} />}
       {tab === "projects" && isManager && <ProjectsPanel />}
       {tab === "email" && isAdmin && <EmailSettings />}
       {tab === "whatsapp" && isAdmin && <WhatsAppSettings />}
