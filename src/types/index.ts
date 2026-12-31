@@ -551,6 +551,8 @@ export interface PerfAward { key: "closer" | "visits" | "revisits"; title: strin
 export interface PerfReport { period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string; crm: PerfCrm | null }
 export interface PerfCrm { asOf: string; total: number }
 export interface CrmMatch extends PerfCrm { matched: { employeeId: string; name: string; owners: string; leads: number }[]; unmatched: { owner: string; leads: number }[] }
+/** Lists page: last CRM data upload (crm_data.sql). */
+export interface CrmDataInfo { perf: { at: string; total: number; by: string | null } | null; cpl: { at: string; total: number; dated: boolean; by: string | null } | null }
 export interface CrmSettings { inactive: string[]; aliases: { alias: string; employeeId: string }[]; people: { id: string; name: string }[]; last: CrmMatch }
 export interface PerfMine { period: PerfPeriod; of: number; row: Omit<PerfRow, "id" | "name"> }
 

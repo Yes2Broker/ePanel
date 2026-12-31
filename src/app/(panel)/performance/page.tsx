@@ -1,6 +1,7 @@
 "use client";
 // The period picker is not a draft; the appreciation note below keeps one.
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Award, Check, Copy, Download, Share2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -19,7 +20,6 @@ import type { PerfAward, PerfReport, PerfRow } from "@/types";
 import { RankMove } from "@/components/performance/rank-move";
 import { PERF_BOLD, PERF_COLS, PERF_COL_NAMES, perfCells, perfTotal } from "@/lib/perf-table";
 import { CrmSettingsButton, crmWhen } from "@/components/performance/crm-panel";
-import { CrmDataUploadButton } from "@/components/crm/crm-data-upload";
 
 const COLS = PERF_COLS, COL_NAMES = PERF_COL_NAMES, BOLD = PERF_BOLD, cells = perfCells;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -64,7 +64,7 @@ export default function PerformancePage() {
       <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end." />
       {/* Own row, so the buttons wrap on a phone instead of squeezing the title. */}
       <div className="flex flex-wrap gap-2">
-        <CrmDataUploadButton onDone={rep.reload} /><CrmSettingsButton onSaved={rep.reload} />
+        <CrmSettingsButton onSaved={rep.reload} />
         {d && <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>}
       </div>
       {rep.error ? <ErrorBanner message={rep.error} onRetry={rep.reload} /> : !d ? <Skeleton className="h-64" /> : (
@@ -73,7 +73,7 @@ export default function PerformancePage() {
             <Select value={d.period.start} onChange={(v) => setStart(v)} ariaLabel="Period"
               options={d.periods.map((p) => ({ value: p.start, label: p.current ? `Current period so far (${p.label})` : p.label }))} />
             <span className="text-xs text-ink-faint">Compared with {d.previous.label}</span>
-            <span className="text-xs text-ink-faint" data-crm-asof>{crmLine(d) ?? "No CRM report uploaded yet"}</span>
+            <span className="text-xs text-ink-faint" data-crm-asof>{crmLine(d) ?? "No CRM data uploaded yet"} · <Link href="/lists" className="underline hover:text-ink">upload on the Lists page</Link></span>
           </div>
           <NoteBox key={d.period.start} report={d} onSaved={rep.reload} />
           <PerfTable rows={d.rows} />

@@ -1,28 +1,29 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Database, Upload } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { SecondaryButton } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
-import { useSession } from "@/context/session-context";
 import { api, errorMessage } from "@/lib/api";
-import { CrmResult } from "@/components/performance/crm-panel";
+import { useApi } from "@/lib/use-api";
+import { CrmResult, crmWhen } from "@/components/performance/crm-panel";
 import type { CrmMatch } from "@/types";
 import type { CrmDataOut } from "./crm-data-worker";
 
 /**
- * "Upload CRM data": one upload of the CRM Lead Tracking Report updates both Performance (Admin)
- * and Cost Per Lead (that permission). The file is read in a Web Worker (crm-data-worker.ts); only
- * counts go to the database (crm_upload, cpl_upload). Each part is saved only for someone allowed.
+ * Lists page (Admin): "Upload CRM data". One upload of the CRM Lead Tracking Report replaces the
+ * lead counts of Performance and Cost Per Lead together (crm_data_upload: the old data is deleted
+ * and the new saved in one go; if anything fails, nothing changes). The file is read in a Web
+ * Worker (crm-data-worker.ts); only counts go to the database, never names, phones or emails.
  */
-export function CrmDataUploadButton({ onDone }: { onDone: () => void }) {
+export function CrmDataCard() {
   const toast = useToast();
-  const { user, permissions } = useSession();
+  const info = useApi(() => api.crmDataInfo(), []);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [result, setResult] = useState<{ perf: CrmMatch | null; cplNote: string | null } | null>(null);
-  const canPerf = user?.role === "Admin";
-  const canCpl = !!permissions?.cpl || user?.role === "Admin";
+  const [result, setResult] = useState<{ perf: CrmMatch; note: string } | null>(null);
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -37,36 +38,36 @@ export function CrmDataUploadButton({ onDone }: { onDone: () => void }) {
         worker.postMessage({ name: file.name, buf }, [buf]);
       });
       if (!out.ok) throw new Error(out.error);
+      if (!out.perf?.total) throw new Error("No \"Owner Name\" / \"Status Name\" columns. Upload the CRM Lead Tracking Report.");
+      if (!out.cpl?.total) throw new Error("No \"Source Name\" column. Upload the CRM Lead Tracking Report.");
       setBusy("Saving…");
-      const problems: string[] = [];
-      let perf: CrmMatch | null = null, cplNote: string | null = null;
-      if (canPerf) {
-        if (!out.perf?.total) problems.push("Performance: no \"Owner Name\" / \"Status Name\" columns, so it wasn't updated.");
-        else try { perf = await api.crmUpload(out.perf.rows, out.perf.total); } catch (e) { problems.push(`Performance: ${errorMessage(e)}`); }
-      }
-      if (canCpl) {
-        if (!out.cpl?.total) problems.push("Cost Per Lead: no \"Source Name\" column, so it wasn't updated.");
-        else try {
-          await api.cplUpload(out.cpl.rows, out.cpl.total, out.cpl.dated);
-          const missing = [!out.cpl.hasProject && "Project", !out.cpl.dated && "Created Date"].filter(Boolean).join(" or ");
-          cplNote = `Cost Per Lead: ${out.cpl.total.toLocaleString("en-IN")} leads updated.${missing ? ` No ${missing} column, so leads aren't split by it.` : ""}`;
-        } catch (e) { problems.push(`Cost Per Lead: ${errorMessage(e)}`); }
-      }
-      problems.forEach((p) => toast(p, "error"));
-      if (perf) setResult({ perf, cplNote });
-      else if (cplNote) toast(cplNote);
-      if (perf || cplNote) onDone();
+      const r = await api.crmDataUpload(out.perf.rows, out.perf.total, out.cpl.rows, out.cpl.total, out.cpl.dated);
+      const missing = [!out.cpl.hasProject && "Project", !out.cpl.dated && "Created Date"].filter(Boolean).join(" or ");
+      setResult({ perf: r, note: `Cost Per Lead: ${out.cpl.total.toLocaleString("en-IN")} leads.${missing ? ` No ${missing} column, so leads aren't split by it.` : ""} The old data was replaced.` });
+      info.reload();
     } catch (e) { toast(errorMessage(e), "error"); }
     finally { worker.terminate(); setBusy(null); if (input.current) input.current.value = ""; }
   };
+
+  const d = info.data;
+  const line = (label: string, x: { at: string; total: number; by: string | null } | null) => (
+    <p className="text-sm text-ink-muted"><span className="font-medium text-ink">{label}:</span>{" "}
+      {x ? <>{x.total.toLocaleString("en-IN")} leads · {crmWhen(x.at)}{x.by ? ` by ${x.by}` : ""}</> : "not uploaded yet"}</p>
+  );
   return (
-    <>
+    <section aria-label="CRM data" data-crm-card><Card className="flex flex-wrap items-center gap-3 p-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><Database className="h-5 w-5" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-ink">CRM data</p>
+        <p className="text-xs text-ink-faint">Upload the CRM Lead Tracking Report. Each upload replaces the old data for Performance and Cost Per Lead.</p>
+        {info.error ? <p className="mt-1 text-sm text-status-danger">{info.error}</p> : !d ? <Skeleton className="mt-1 h-10 w-64" /> : (
+          <div className="mt-1" data-crm-info>{line("Performance", d.perf)}{line("Cost Per Lead", d.cpl)}</div>
+        )}
+      </div>
       {/* draft-exempt: file picker */}
       <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="CRM data file" onChange={(e) => pick(e.target.files?.[0])} />
-      <SecondaryButton onClick={() => input.current?.click()} disabled={!!busy} title={canPerf && canCpl ? "Updates Performance and Cost Per Lead" : undefined}>
-        <Upload className="h-4 w-4" />{busy ?? "Upload CRM data"}
-      </SecondaryButton>
-      {result?.perf && <CrmResult result={result.perf} note={result.cplNote} onClose={() => setResult(null)} />}
-    </>
+      <SecondaryButton onClick={() => input.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" />{busy ?? "Upload CRM data"}</SecondaryButton>
+      {result && <CrmResult result={result.perf} note={result.note} onClose={() => setResult(null)} />}
+    </Card></section>
   );
 }

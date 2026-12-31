@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, MeetingMine, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CrmDataInfo, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, MeetingMine, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange, ReportVisit, TaExtraInput,
 } from "@/types";
 
@@ -127,6 +127,10 @@ export const api = {
   performanceNoteSave: (start: string, note: string) => rpc<void>("performance_note_save", { p_start: start, p_note: note }),
   performanceMine: () => rpc<PerfMine | null>("performance_mine"),
   /** Admin: replace the CRM summary. Only (owner, status, count) rows, never a lead. */
+  /** Lists page (Admin): one upload replaces Performance and Cost Per Lead lead counts together. */
+  crmDataUpload: (perf: { owner: string; status: string; count: number }[], perfTotal: number, cpl: { source: string; project: string; date: string; count: number }[], cplTotal: number, dated: boolean) =>
+    rpc<CrmMatch & { cplTotal: number; cplDated: boolean }>("crm_data_upload", { p_perf: perf, p_perf_total: perfTotal, p_cpl: cpl, p_cpl_total: cplTotal, p_dated: dated }),
+  crmDataInfo: () => rpc<CrmDataInfo>("crm_data_info"),
   crmUpload: (rows: { owner: string; status: string; count: number }[], total: number) => rpc<CrmMatch>("crm_upload", { p_rows: rows, p_total: total }),
   waSettingsGet: () => rpc<WaSettings>("wa_settings_get"),
   waSettingsSave: (p: WaSettingsForm) => rpc<void>("wa_settings_save", { p }),

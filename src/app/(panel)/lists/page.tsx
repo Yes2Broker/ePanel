@@ -16,6 +16,7 @@ import { pickable, refreshListOptions, useListOptions } from "@/lib/lists";
 import { Select } from "@/components/ui/pickers";
 import { cn } from "@/lib/utils";
 import type { ListItem, ListKind } from "@/types";
+import { CrmDataCard } from "@/components/crm/crm-data-upload";
 
 const TABS: { value: ListKind; label: string; one: string }[] = [
   { value: "project", label: "Projects", one: "project" },
@@ -38,6 +39,7 @@ export default function ListsPage() {
     // pb-20: the last row's switch stays clear of the floating Assist button.
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Lists" subtitle="Names picked across the panel. Renames and merges show everywhere at once." />
+      <CrmDataCard />
       <Tabs tabs={TABS.map((t) => ({ value: t.value, label: t.label }))} value={tab} onChange={setTab} />
       <ListTab key={tab} kind={tab} one={TABS.find((t) => t.value === tab)!.one} />
     </div>

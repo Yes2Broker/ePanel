@@ -1,6 +1,7 @@
 "use client";
 // The add / edit forms keep drafts (cpl-parts.tsx); the alias pickers here save on pick.
 
+import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, IndianRupee, Pencil, Plus, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -14,7 +15,6 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { formatDate } from "@/lib/utils";
 import { crmWhen } from "@/components/performance/crm-panel";
-import { CrmDataUploadButton } from "@/components/crm/crm-data-upload";
 import { ProjectAliases, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
 import { ListingsTable } from "@/components/cpl/listings-table";
 import { ProjectsTable } from "@/components/cpl/projects-table";
@@ -66,7 +66,6 @@ export default function CostPerLeadPage() {
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
-          <CrmDataUploadButton onDone={q.reload} />
           <CplImportButton onDone={q.reload} crmProjects={d?.crmProjects ?? []} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
           {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>}
@@ -76,7 +75,8 @@ export default function CostPerLeadPage() {
         <p className="text-sm text-ink-muted" data-upload-info>
           {d.upload ? <>CRM data: {d.upload.totalRows.toLocaleString("en-IN")} leads · uploaded {crmWhen(d.upload.uploadedAt)}{d.upload.by ? ` by ${d.upload.by}` : ""}
             {!d.upload.dated && " · no Created Date column, so every lead counts in every period"}</>
-            : "No CRM data uploaded yet: upload the CRM master data to count leads."}
+            : "No CRM data uploaded yet."}
+          {" "}· <Link href="/lists" className="underline hover:text-ink">Upload new CRM data on the Lists page</Link>
         </p>
         {d.upload && d.upload.unmatched.length > 0 && (
           <div className="rounded-xl border border-status-warning/40 bg-status-warningBg p-3 text-sm" data-unmatched-box>
