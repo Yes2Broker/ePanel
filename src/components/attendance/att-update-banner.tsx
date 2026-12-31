@@ -9,6 +9,9 @@ import { api, errorMessage } from "@/lib/api";
 import { attUpdatesChanged, useAttUpdates } from "@/lib/att-updates";
 import { monthLabel } from "@/components/attendance/month-view";
 
+/** HR's number for attendance changes. */
+const HR_PHONE = "+91 95125 98982";
+
 /**
  * "Your October 2026 attendance has been updated. Please check it." — one per
  * updated month. On the dashboards it links to that month ("View attendance");
@@ -47,6 +50,9 @@ export function AttUpdateBanner({ where = "attendance", href }: { where?: "dashb
               <Check className="h-4 w-4" /> {busy === u.month ? "Saving…" : "Mark as checked"}
             </PrimaryButton>
           )}
+          {where === "attendance" && <p className="basis-full pl-7 text-xs text-ink-muted" data-hr-contact>
+            If anything needs to change, contact HR on <a href={`tel:${HR_PHONE.replace(/\s/g, "")}`} className="whitespace-nowrap font-medium text-ink underline">{HR_PHONE}</a>.
+          </p>}
         </div>
       ))}
     </div>

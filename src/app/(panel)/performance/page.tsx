@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/pickers";
 import { Modal, inputCls } from "@/components/ui/modal";
-import { EmptyState, ErrorBanner, PageHeader, Skeleton } from "@/components/ui/page";
+import { EmptyState, ErrorBanner, PageHeader, Skeleton, Tabs } from "@/components/ui/page";
 import { LogoIcon } from "@/components/ui/logo";
 import { useToast } from "@/components/ui/toast";
 import { useSession } from "@/context/session-context";
@@ -29,6 +29,9 @@ const crmLine = (r: PerfReport) => r.crm && `CRM data as of ${crmWhen(r.crm.asOf
  * The WhatsApp text: an appreciation message, not the leaderboard. Every visit number is Site Visits
  * (Visit Done). Lines with a 0 are skipped and nobody with no activity is named.
  */
+/** "fortnight" or "month", for the words in the note, text and image. */
+const word = (r: PerfReport) => (r.kind === "month" ? "month" : "fortnight");
+
 function shareText(r: PerfReport) {
   const active = r.rows.filter((x) => x.converted + x.siteVisits + x.revisits > 0);   // rows come in rank order
   const [first, ...rest] = active;
@@ -38,44 +41,54 @@ function shareText(r: PerfReport) {
   if (first) {
     const what = [first.siteVisits > 0 && plural(first.siteVisits, "site visit", "site visits"), first.converted > 0 && plural(first.converted, "closure", "closures")]
       .filter(Boolean).join(", and ");
-    lines.push(`A big shout-out to *${first.name}* for leading the team this fortnight with ${what}. Great work!`);
+    lines.push(`A big shout-out to *${first.name}* for leading the team this ${word(r)} with ${what}. Great work!`);
   }
   const top = rest.slice(0, 2).map((x) => `*${x.name}*`);
   if (top.length) lines.push(`Well done ${top.join(" and ")} for a strong effort in the top 3.`);
   if (closer && closer.value > 0 && closer.id !== first?.id) lines.push(`Congratulations *${closer.name}* on ${plural(closer.value, "closure", "closures")}!`);
   if (star && star.value > 0) lines.push(`*${star.name}* – excellent follow-ups with ${plural(star.value, "revisit", "revisits")}.`);
   // Every paragraph separated by one blank line; skipped lines leave no gap.
-  return [`*Yes2Broker – Fortnight Performance*\n${r.period.label}`, r.note.trim(), ...lines,
-    "Every visit brings us closer to the next booking. Let's keep the momentum going and make the next fortnight even better. Keep it up, team!"]
+  return [`*Yes2Broker – ${r.kind === "month" ? "Monthly" : "Fortnight"} Performance*\n${r.period.label}`, r.note.trim(), ...lines,
+    `Every visit brings us closer to the next booking. Let's keep the momentum going and make the next ${word(r)} even better. Keep it up, team!`]
     .filter(Boolean).join("\n\n");
 }
 
-/** Performance (Admin): the fortnight report. Every number comes from performance_report (supabase/performance.sql). */
+type View = "fortnight" | "month";
+const VIEWS = [{ value: "fortnight" as View, label: "Fortnight" }, { value: "month" as View, label: "Monthly" }];
+
+/**
+ * Performance (Admin): the fortnight report (1-15, 16-end; performance.sql) and the monthly report
+ * (whole month; performance_monthly.sql). Every number comes from the database.
+ */
 export default function PerformancePage() {
   const { user } = useSession();
   const isAdmin = user?.role === "Admin";
+  const [view, setViewState] = useState<View>("fortnight");
   const [start, setStart] = useState<string | null>(null);
-  const rep = useApi(() => (isAdmin ? api.performanceReport(start) : Promise.resolve(null)), [isAdmin, start]);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("view") === "month") setViewState("month"); }, []);
+  const setView = (v: View) => { setViewState(v); setStart(null); window.history.replaceState(null, "", v === "month" ? "?view=month" : window.location.pathname); };
+  const rep = useApi(() => (!isAdmin ? Promise.resolve(null) : view === "month" ? api.performanceMonthReport(start) : api.performanceReport(start)), [isAdmin, view, start]);
   const [sharing, setSharing] = useState(false);
   if (!isAdmin) return <EmptyState icon={Award} title="Performance is for Admin" text="Your own fortnight row is on your dashboard." />;
   const d = rep.data;
   return (
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
-      <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end." />
+      <PageHeader title="Performance" subtitle={view === "month" ? "Monthly report: the whole month." : "Fortnight report: 1–15 and 16–month end."} />
+      <Tabs tabs={VIEWS} value={view} onChange={setView} />
       {/* Own row, so the buttons wrap on a phone instead of squeezing the title. */}
       <div className="flex flex-wrap gap-2">
         <CrmSettingsButton onSaved={rep.reload} />
         {d && <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>}
       </div>
-      {rep.error ? <ErrorBanner message={rep.error} onRetry={rep.reload} /> : !d ? <Skeleton className="h-64" /> : (
+      {rep.error ? <ErrorBanner message={rep.error} onRetry={rep.reload} /> : !d || (view === "month") !== (d.kind === "month") ? <Skeleton className="h-64" /> : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={d.period.start} onChange={(v) => setStart(v)} ariaLabel="Period"
-              options={d.periods.map((p) => ({ value: p.start, label: p.current ? `Current period so far (${p.label})` : p.label }))} />
+              options={d.periods.map((p) => ({ value: p.start, label: p.current ? `${d.kind === "month" ? "This month" : "Current period"} so far (${p.label})` : p.label }))} />
             <span className="text-xs text-ink-faint">Compared with {d.previous.label}</span>
             <span className="text-xs text-ink-faint" data-crm-asof>{crmLine(d) ?? "No CRM data uploaded yet"} · <Link href="/lists" className="underline hover:text-ink">upload on the Lists page</Link></span>
           </div>
-          <NoteBox key={d.period.start} report={d} onSaved={rep.reload} />
+          <NoteBox key={`${d.kind ?? "f"}:${d.period.start}`} report={d} onSaved={rep.reload} />
           <PerfTable rows={d.rows} />
         </>
       )}
@@ -88,11 +101,14 @@ function NoteBox({ report, onSaved }: { report: PerfReport; onSaved: () => void 
   const toast = useToast();
   const [note, setNote] = useState(report.note);
   // Drafts: the note being typed stays until saved, Clear, or Ctrl+Shift+R.
-  const draft = useDraft(`perf-note:${report.period.start}`, note, setNote, { fresh: () => report.note });
+  const draft = useDraft(`perf-note:${report.kind === "month" ? "month:" : ""}${report.period.start}`, note, setNote, { fresh: () => report.note });
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
-    try { await api.performanceNoteSave(report.period.start, note); draft.clear(); toast("Note saved."); onSaved(); }
+    try {
+      await (report.kind === "month" ? api.performanceMonthNoteSave(report.period.start, note) : api.performanceNoteSave(report.period.start, note));
+      draft.clear(); toast("Note saved."); onSaved();
+    }
     catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
   return (
@@ -100,7 +116,7 @@ function NoteBox({ report, onSaved }: { report: PerfReport; onSaved: () => void 
       <DraftForm draft={draft} className="space-y-2">
         <label className="block text-xs font-medium text-ink-muted" htmlFor="perf-note">Appreciation note for {report.period.label}</label>
         <textarea id="perf-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls}
-          placeholder="e.g. Great push this fortnight, team. Keep it going!" />
+          placeholder={`e.g. Great push this ${word(report)}, team. Keep it going!`} />
         <div className="flex justify-end"><PrimaryButton onClick={save} disabled={saving || note === report.note}>{saving ? "Saving…" : "Save note"}</PrimaryButton></div>
       </DraftForm>
     </Card>
@@ -167,7 +183,7 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<Promise<File | null> | null>(null);
-  const name = `Y2B_Performance_${report.period.start}.png`;
+  const name = `Y2B_Performance_${report.kind === "month" ? `Month_${report.period.start.slice(0, 7)}` : report.period.start}.png`;
   const render = () => {
     if (!fileRef.current) fileRef.current = (async () => {
       if (!ref.current) return null;
@@ -210,7 +226,7 @@ function ShareImage({ report, onClose }: { report: PerfReport; onClose: () => vo
           <div className="flex items-center gap-4">
             <LogoIcon size={56} />
             <div>
-              <p className="text-2xl font-bold">Fortnight Performance</p>
+              <p className="text-2xl font-bold">{report.kind === "month" ? "Monthly" : "Fortnight"} Performance</p>
               <p className="text-lg text-ink-muted">{report.period.label}</p>
             </div>
           </div>

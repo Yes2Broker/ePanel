@@ -125,6 +125,8 @@ export const api = {
   svMeta: () => rpc<SvMeta>("sv_meta"),
   performanceReport: (start: string | null) => rpc<PerfReport>("performance_report", { p_start: start }),
   performanceNoteSave: (start: string, note: string) => rpc<void>("performance_note_save", { p_start: start, p_note: note }),
+  performanceMonthReport: (month: string | null) => rpc<PerfReport>("performance_month_report", { p_month: month }),
+  performanceMonthNoteSave: (month: string, note: string) => rpc<void>("performance_month_note_save", { p_month: month, p_note: note }),
   performanceMine: () => rpc<PerfMine | null>("performance_mine"),
   /** Admin: replace the CRM summary. Only (owner, status, count) rows, never a lead. */
   /** Lists page (Admin): one upload replaces Performance and Cost Per Lead lead counts together. */

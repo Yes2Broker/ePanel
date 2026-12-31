@@ -548,7 +548,7 @@ export interface PerfRow {
   rank: number; prevRank: number | null; move: number | null;
 }
 export interface PerfAward { key: "closer" | "visits" | "revisits"; title: string; id: string; name: string; value: number }
-export interface PerfReport { period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string; crm: PerfCrm | null }
+export interface PerfReport { /** "month" = the monthly report (performance_monthly.sql) */ kind?: "month"; period: PerfPeriod; previous: PerfPeriod; periods: PerfPeriod[]; rows: PerfRow[]; awards: PerfAward[]; note: string; crm: PerfCrm | null }
 export interface PerfCrm { asOf: string; total: number }
 export interface CrmMatch extends PerfCrm { matched: { employeeId: string; name: string; owners: string; leads: number }[]; unmatched: { owner: string; leads: number }[] }
 /** Lists page: last CRM data upload (crm_data.sql). */
