@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Check, ListTodo, NotebookText, Plus, Trash2, UserX } from "lucide-react";
 import { PrimaryButton } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/pickers";
 import { inputCls } from "@/components/ui/modal";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
@@ -19,19 +18,18 @@ const box = "rounded-2xl bg-white shadow-card";
  * One person's To Do list from the morning meeting. Open tasks stay until ticked done.
  * manage (host / Admin): add and delete. Everyone can tick their own (the database decides).
  */
-export function TodoList({ todos, employeeId, date, today, manage, onChange }: {
-  todos: MeetingTodo[]; employeeId: string; date: string; today: string; manage: boolean; onChange: () => void;
+export function TodoList({ todos, employeeId, date, manage, onChange }: {
+  todos: MeetingTodo[]; employeeId: string; date: string; manage: boolean; onChange: () => void;
 }) {
   const toast = useToast();
   const [task, setTask] = useState("");
-  const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
-  const draft = useDraftFields(manage ? `meeting-todo:${employeeId}` : null, { task: [task, setTask], due: [due, setDue] });
+  const draft = useDraftFields(manage ? `meeting-todo:${employeeId}` : null, { task: [task, setTask] });
   const run = async (f: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try { await f(); if (ok) toast(ok); onChange(); } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
-  const add = () => run(async () => { await api.meetingTodoAdd(employeeId, task, due || null, date); draft.clear(); setTask(""); setDue(""); }, "Task added.");
+  const add = () => run(async () => { await api.meetingTodoAdd(employeeId, task, null, date); draft.clear(); setTask(""); }, "Task added.");
   const open = todos.filter((t) => !t.doneAt).length;
   return (
     <section className={cn(box, "p-3")} data-section="todos" aria-label="To Do">
@@ -39,7 +37,6 @@ export function TodoList({ todos, employeeId, date, today, manage, onChange }: {
       {!todos.length ? <p className="py-1 text-[12.5px] text-ink-faint">Nothing open.</p> : (
         <ul className="space-y-1">
           {todos.map((t) => {
-            const late = !t.doneAt && t.due && t.due < today;
             return (
               <li key={t.id} className="flex items-start gap-2 rounded-xl px-1 py-1" data-todo={t.task}>
                 <button type="button" role="checkbox" aria-checked={!!t.doneAt} aria-label={`Done: ${t.task}`} disabled={busy}
@@ -50,7 +47,6 @@ export function TodoList({ todos, employeeId, date, today, manage, onChange }: {
                 <div className="min-w-0 flex-1">
                   <p className={cn("break-words text-[13px]", t.doneAt ? "text-ink-faint line-through" : "text-ink")}>{t.task}</p>
                   <p className="text-[11px] text-ink-faint">
-                    {t.due && <span className={cn(late && "font-semibold text-status-danger")}>Due {formatDate(t.due)}{late ? " (late)" : ""} · </span>}
                     Added {formatDate(t.addedOn)}{t.doneAt && t.doneBy ? ` · done by ${t.doneBy}` : ""}
                   </p>
                 </div>
@@ -65,11 +61,10 @@ export function TodoList({ todos, employeeId, date, today, manage, onChange }: {
       )}
       {manage && (
         <DraftForm draft={draft} className="mt-2 space-y-2 border-t border-surface-border pt-2">
-          <input value={task} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && task.trim()) { e.preventDefault(); void add(); } }}
-            aria-label="New task" placeholder="Add a task…" maxLength={500} className={cn(inputCls, "min-h-10 py-2")} />
-          <div className="flex flex-wrap items-center gap-2">
-            <DatePicker ariaLabel="Due date" value={due} min={today} onChange={setDue} placeholder="Due date (optional)" />
-            <PrimaryButton onClick={add} disabled={busy || !task.trim()} className="ml-auto"><Plus className="h-4 w-4" />Add</PrimaryButton>
+          <div className="flex items-center gap-2">
+            <input value={task} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && task.trim()) { e.preventDefault(); void add(); } }}
+              aria-label="New task" placeholder="Add a task…" maxLength={500} className={cn(inputCls, "min-h-10 min-w-0 flex-1 py-2")} />
+            <PrimaryButton onClick={add} disabled={busy || !task.trim()} className="shrink-0"><Plus className="h-4 w-4" />Add</PrimaryButton>
           </div>
         </DraftForm>
       )}
@@ -87,7 +82,7 @@ export function MyMeetings() {
   if (!d) return <Skeleton className="h-72" />;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start">
-      <TodoList todos={d.todos} employeeId={d.id} date={d.today} today={d.today} manage={false} onChange={q.reload} />
+      <TodoList todos={d.todos} employeeId={d.id} date={d.today} manage={false} onChange={q.reload} />
       <section className="space-y-2" aria-label="My meetings">
         <p className="flex items-center gap-1.5 px-1 text-sm font-semibold text-ink"><NotebookText className="h-4 w-4 text-brand" />My meetings</p>
         {!d.meetings.length ? <EmptyState icon={NotebookText} title="No meetings yet" text="What the host notes for you in the morning meeting shows here." /> : d.meetings.map((m) => {

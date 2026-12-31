@@ -70,7 +70,7 @@ export function MomTab({ today }: { today: string }) {
                       {[p.answers?.builder_meeting, [p.answers?.lead_quality, p.answers?.lead_note].filter(Boolean).join(" · "), p.answers?.suggestion, p.answers?.requirements, p.answers?.remarks].map((v, i) => (
                         <td key={i} className="max-w-[16rem] whitespace-pre-wrap break-words px-3 py-2 text-ink-muted">{v || "-"}</td>
                       ))}
-                      <td className="max-w-[16rem] px-3 py-2 text-ink-muted">{p.todos?.length ? p.todos.map((t, k) => <span key={k} className={cn("block", t.done && "line-through")}>{t.task}{t.due ? ` (by ${formatDate(t.due)})` : ""}</span>) : "-"}</td>
+                      <td className="max-w-[16rem] px-3 py-2 text-ink-muted">{p.todos?.length ? p.todos.map((t, k) => <span key={k} className={cn("block", t.done && "line-through")}>{t.task}</span>) : "-"}</td>
                     </tr>
                   ))}
                 </tbody>

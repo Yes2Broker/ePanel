@@ -276,7 +276,7 @@ export function RoomPersonDetails({ employeeId, date, onSaved, actions, manage =
         <>
           {p.answers?.absent && <p className="rounded-2xl bg-status-dangerBg px-3 py-2 text-[12.5px] font-medium text-status-danger" data-absent>Marked as not attended today. You can still add remarks and tasks.</p>}
           <PrevDayBox key={p.id} p={p} />
-          <TodoList todos={p.todos ?? []} employeeId={p.id} date={date} today={date} manage={manage} onChange={() => { q.reload(); onSaved?.(); }} />
+          <TodoList todos={p.todos ?? []} employeeId={p.id} date={date} manage={manage} onChange={() => { q.reload(); onSaved?.(); }} />
           <section className={cn(box, "px-3 pt-3")} data-section="questions">
             <p className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-ink"><ClipboardList className="h-4 w-4 text-brand" />{p.short ? "Remarks" : "Today\u2019s questions"}</p>
             <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
