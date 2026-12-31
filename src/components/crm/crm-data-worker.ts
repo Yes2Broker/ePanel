@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
-// Reads the CRM master data (.xlsx or .csv) off the main thread and counts leads per
-// (Source, Project, Created Date). Only those three columns are read; nothing else (no name,
-// phone or email) ever leaves this worker.
+// Reads the CRM "Lead Tracking Report" (.xlsx or .csv) once, off the main thread, for both pages:
+//   * Performance: leads per (Owner Name, Status Name).
+//   * Cost Per Lead: leads per (Source Name, Project Name, Created Date).
+// Only those five columns are read; nothing else (no name, phone or email) ever leaves this worker.
 import { read, utils, SSF, type WorkSheet, type CellObject } from "xlsx";
 
 const norm = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ");
@@ -27,6 +28,15 @@ function toDate(c: CellObject | undefined): string {
   return "";
 }
 
+const OWNER = ["owner name"];
+const STATUS = ["status name"];
+
+export type CrmDataOut = {
+  ok: boolean; error?: string;
+  perf?: { rows: { owner: string; status: string; count: number }[]; total: number } | null;
+  cpl?: { rows: { source: string; project: string; date: string; count: number }[]; total: number; dated: boolean; hasProject: boolean } | null;
+};
+
 self.onmessage = (ev: MessageEvent<{ name: string; buf: ArrayBuffer }>) => {
   try {
     const { name, buf } = ev.data;
@@ -38,31 +48,48 @@ self.onmessage = (ev: MessageEvent<{ name: string; buf: ArrayBuffer }>) => {
     if (!ws || !ws["!ref"]) throw new Error("The file is empty.");
     const range = utils.decode_range(ws["!ref"]);
     const at = (r: number, c: number) => ws[utils.encode_cell({ r, c })] as CellObject | undefined;
+    const text = (r: number, c: number) => (c >= 0 ? norm(at(r, c)?.w ?? at(r, c)?.v) : "");
     // The header row is somewhere in the first rows (a report may have a title above it).
-    let head = -1, sc = -1, pc = -1, dc = -1;
+    let head = -1, oc = -1, stc = -1, sc = -1, pc = -1, dc = -1;
     for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 30) && head < 0; r++) {
       const hs: string[] = [];
-      for (let c = range.s.c; c <= range.e.c; c++) hs[c] = norm(at(r, c)?.w ?? at(r, c)?.v).toLowerCase();
+      for (let c = range.s.c; c <= range.e.c; c++) hs[c] = text(r, c).toLowerCase();
       const find = (names: string[]) => { for (const n of names) { const i = hs.indexOf(n); if (i >= 0) return i; } return -1; };
-      const s = find(SOURCE);
-      if (s >= 0) { head = r; sc = s; pc = find(PROJECT); dc = find(DATE); }
+      const o = find(OWNER), st = find(STATUS), s = find(SOURCE);
+      if ((o >= 0 && st >= 0) || s >= 0) { head = r; oc = o; stc = st; sc = s; pc = find(PROJECT); dc = find(DATE); }
     }
-    if (head < 0) throw new Error("Couldn't find the \"Source Name\" column. Upload the CRM master data.");
-    // Counted case-insensitively; the first spelling seen is kept (it shows in the Name dropdown).
-    const counts = new Map<string, { source: string; project: string; date: string; count: number }>();
-    let total = 0;
+    if (head < 0) throw new Error("Couldn't find the \"Owner Name\" / \"Status Name\" or \"Source Name\" columns. Upload the CRM Lead Tracking Report.");
+    const perfOn = oc >= 0 && stc >= 0, cplOn = sc >= 0;
+    const perf = new Map<string, number>();
+    const cpl = new Map<string, { source: string; project: string; date: string; count: number }>();
+    let perfTotal = 0, cplTotal = 0;
     for (let r = head + 1; r <= range.e.r; r++) {
-      const source = norm(at(r, sc)?.w ?? at(r, sc)?.v);
-      if (!source) continue;
-      const project = pc >= 0 ? norm(at(r, pc)?.w ?? at(r, pc)?.v) : "";
-      const date = dc >= 0 ? toDate(at(r, dc)) : "";
-      total++;
-      const k = [source.toLowerCase(), project.toLowerCase(), date].join("\u0000");
-      const row = counts.get(k);
-      if (row) row.count++; else counts.set(k, { source, project, date, count: 1 });
+      if (perfOn) {
+        const owner = text(r, oc), status = text(r, stc);
+        if (owner || status) {
+          perfTotal++;
+          const k = owner.toLowerCase() + "\u0000" + status.toLowerCase();
+          perf.set(k, (perf.get(k) ?? 0) + 1);
+        }
+      }
+      if (cplOn) {
+        // Counted case-insensitively; the first spelling seen is kept (it shows in the Name dropdown).
+        const source = text(r, sc);
+        if (source) {
+          const project = text(r, pc), date = dc >= 0 ? toDate(at(r, dc)) : "";
+          cplTotal++;
+          const k = [source.toLowerCase(), project.toLowerCase(), date].join("\u0000");
+          const row = cpl.get(k);
+          if (row) row.count++; else cpl.set(k, { source, project, date, count: 1 });
+        }
+      }
     }
-    const rows = Array.from(counts.values());
-    self.postMessage({ ok: true, rows, total, dated: dc >= 0, hasProject: pc >= 0 });
+    const out: CrmDataOut = {
+      ok: true,
+      perf: perfOn ? { rows: Array.from(perf, ([k, count]) => { const [owner, status] = k.split("\u0000"); return { owner, status, count }; }), total: perfTotal } : null,
+      cpl: cplOn ? { rows: Array.from(cpl.values()), total: cplTotal, dated: dc >= 0, hasProject: pc >= 0 } : null,
+    };
+    self.postMessage(out);
   } catch (e) {
     self.postMessage({ ok: false, error: e instanceof Error ? e.message : "Couldn't read the file." });
   }

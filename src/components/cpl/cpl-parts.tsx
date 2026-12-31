@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Trash2, Upload } from "lucide-react";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { DatePicker, Select } from "@/components/ui/pickers";
 import { Field, Modal, inputCls } from "@/components/ui/modal";
@@ -144,45 +144,6 @@ export function ProjectForm({ project, data, onClose, onSaved }: { project: CplP
         </div>
       </DraftForm>
     </Modal>
-  );
-}
-
-/**
- * "Upload CRM data": the master data file is read in a Web Worker (cpl-worker.ts); only
- * (source, project, date, count) rows go to cpl_upload.
- */
-export function CplUploadButton({ onDone }: { onDone: () => void }) {
-  const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
-    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return toast("Upload the CRM master data as .xlsx or .csv.", "error");
-    setBusy("Reading the file…");
-    const worker = new Worker(new URL("./cpl-worker.ts", import.meta.url));
-    try {
-      const buf = await file.arrayBuffer();
-      const out = await new Promise<{ ok: boolean; rows?: { source: string; project: string; date: string; count: number }[]; total?: number; dated?: boolean; hasProject?: boolean; error?: string }>((resolve) => {
-        worker.onmessage = (e) => resolve(e.data);
-        worker.onerror = () => resolve({ ok: false, error: "Couldn't read the file." });
-        worker.postMessage({ name: file.name, buf }, [buf]);
-      });
-      if (!out.ok || !out.rows) throw new Error(out.error);
-      if (!out.total) throw new Error("No leads found in the file.");
-      setBusy("Saving…");
-      await api.cplUpload(out.rows, out.total, !!out.dated);
-      const missing = [!out.hasProject && "Project", !out.dated && "Created Date"].filter(Boolean).join(" and ");
-      toast(`${out.total.toLocaleString("en-IN")} leads uploaded.${missing ? ` No ${missing} column, so leads aren't split by it.` : ""}`);
-      onDone();
-    } catch (e) { toast(errorMessage(e), "error"); }
-    finally { worker.terminate(); setBusy(null); if (input.current) input.current.value = ""; }
-  };
-  return (
-    <>
-      {/* draft-exempt: file picker */}
-      <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="CRM master data file" onChange={(e) => pick(e.target.files?.[0])} />
-      <SecondaryButton onClick={() => input.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" />{busy ?? "Upload CRM data"}</SecondaryButton>
-    </>
   );
 }
 

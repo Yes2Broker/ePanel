@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 import type { PerfAward, PerfReport, PerfRow } from "@/types";
 import { RankMove } from "@/components/performance/rank-move";
 import { PERF_BOLD, PERF_COLS, PERF_COL_NAMES, perfCells, perfTotal } from "@/lib/perf-table";
-import { CrmSettingsButton, CrmUploadButton, crmWhen } from "@/components/performance/crm-panel";
+import { CrmSettingsButton, crmWhen } from "@/components/performance/crm-panel";
+import { CrmDataUploadButton } from "@/components/crm/crm-data-upload";
 
 const COLS = PERF_COLS, COL_NAMES = PERF_COL_NAMES, BOLD = PERF_BOLD, cells = perfCells;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -63,7 +64,7 @@ export default function PerformancePage() {
       <PageHeader title="Performance" subtitle="Fortnight report: 1–15 and 16–month end." />
       {/* Own row, so the buttons wrap on a phone instead of squeezing the title. */}
       <div className="flex flex-wrap gap-2">
-        <CrmUploadButton onDone={rep.reload} /><CrmSettingsButton onSaved={rep.reload} />
+        <CrmDataUploadButton onDone={rep.reload} /><CrmSettingsButton onSaved={rep.reload} />
         {d && <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>}
       </div>
       {rep.error ? <ErrorBanner message={rep.error} onRetry={rep.reload} /> : !d ? <Skeleton className="h-64" /> : (

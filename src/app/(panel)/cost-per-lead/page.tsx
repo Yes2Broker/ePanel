@@ -14,7 +14,8 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { formatDate } from "@/lib/utils";
 import { crmWhen } from "@/components/performance/crm-panel";
-import { CplUploadButton, ProjectAliases, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
+import { CrmDataUploadButton } from "@/components/crm/crm-data-upload";
+import { ProjectAliases, ProjectForm, SubscriptionForm, rupees } from "@/components/cpl/cpl-parts";
 import { ListingsTable } from "@/components/cpl/listings-table";
 import { ProjectsTable } from "@/components/cpl/projects-table";
 import { CplImportButton } from "@/components/cpl/cpl-import";
@@ -65,7 +66,7 @@ export default function CostPerLeadPage() {
     <div className="space-y-4 pt-1 md:space-y-5 md:pt-4 pb-20">
       <PageHeader title="Cost Per Lead" subtitle="What each lead costs, per listing and per subscription."
         actions={<div className="flex flex-wrap gap-2">
-          <CplUploadButton onDone={q.reload} />
+          <CrmDataUploadButton onDone={q.reload} />
           <CplImportButton onDone={q.reload} crmProjects={d?.crmProjects ?? []} />
           {tab === "subscriptions" && <PrimaryButton onClick={() => setEditSub("new")}><Plus className="h-4 w-4" />Add subscription</PrimaryButton>}
           {tab === "projects" && <PrimaryButton onClick={() => setEditProject("new")}><Plus className="h-4 w-4" />Add project</PrimaryButton>}

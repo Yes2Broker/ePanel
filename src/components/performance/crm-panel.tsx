@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Plus, Settings2, Trash2, Upload } from "lucide-react";
+import { Plus, Settings2, Trash2 } from "lucide-react";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/pickers";
 import { Modal, inputCls } from "@/components/ui/modal";
@@ -15,50 +15,12 @@ import type { CrmMatch, CrmSettings } from "@/types";
 export const crmWhen = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 
-/**
- * Admin: "Upload CRM report". The file is read in a Web Worker (crm-worker.ts) so the page never
- * freezes; only (owner, status, count) rows go to crm_upload. Afterwards: who matched, who didn't.
- */
-export function CrmUploadButton({ onDone }: { onDone: () => void }) {
-  const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [result, setResult] = useState<CrmMatch | null>(null);
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
-    if (!/\.(xlsx|csv)$/i.test(file.name)) return toast("Upload the CRM report as .xlsx or .csv.", "error");
-    setBusy("Reading the file…");
-    const worker = new Worker(new URL("./crm-worker.ts", import.meta.url));
-    try {
-      const buf = await file.arrayBuffer();
-      const out = await new Promise<{ ok: boolean; rows?: { owner: string; status: string; count: number }[]; total?: number; error?: string }>((resolve) => {
-        worker.onmessage = (e) => resolve(e.data);
-        worker.onerror = () => resolve({ ok: false, error: "Couldn't read the file." });
-        worker.postMessage({ name: file.name, buf }, [buf]);
-      });
-      if (!out.ok || !out.rows) throw new Error(out.error);
-      if (!out.total) throw new Error("No leads found in the file.");
-      setBusy("Saving…");
-      setResult(await api.crmUpload(out.rows, out.total!));
-      onDone();
-    } catch (e) { toast(errorMessage(e), "error"); }
-    finally { worker.terminate(); setBusy(null); if (input.current) input.current.value = ""; }
-  };
+export function CrmResult({ result, note, onClose }: { result: CrmMatch; note?: string | null; onClose: () => void }) {
   return (
-    <>
-      {/* draft-exempt: file picker */}
-      <input ref={input} type="file" accept=".xlsx,.csv" className="hidden" aria-label="CRM report file" onChange={(e) => pick(e.target.files?.[0])} />
-      <SecondaryButton onClick={() => input.current?.click()} disabled={!!busy}><Upload className="h-4 w-4" />{busy ?? "Upload CRM report"}</SecondaryButton>
-      {result && <CrmResult result={result} onClose={() => setResult(null)} />}
-    </>
-  );
-}
-
-function CrmResult({ result, onClose }: { result: CrmMatch; onClose: () => void }) {
-  return (
-    <Modal open onClose={onClose} title="CRM report uploaded" footer={<div className="flex justify-end"><PrimaryButton onClick={onClose}>Done</PrimaryButton></div>}>
+    <Modal open onClose={onClose} title="CRM data uploaded" footer={<div className="flex justify-end"><PrimaryButton onClick={onClose}>Done</PrimaryButton></div>}>
       <div className="space-y-4 text-sm" data-crm-result>
-        <p className="text-ink-muted">{result.total.toLocaleString("en-IN")} leads · {crmWhen(result.asOf)}</p>
+        <p className="text-ink-muted">Performance: {result.total.toLocaleString("en-IN")} leads · {crmWhen(result.asOf)}</p>
+        {note && <p className="text-ink-muted" data-cpl-note>{note}</p>}
         <div>
           <p className="mb-1 font-semibold text-ink">Matched ({result.matched.length})</p>
           {result.matched.length ? <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">
