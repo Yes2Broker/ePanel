@@ -32,7 +32,36 @@ const crmLine = (r: PerfReport) => r.crm && `CRM data as of ${crmWhen(r.crm.asOf
 /** "fortnight" or "month", for the words in the note, text and image. */
 const word = (r: PerfReport) => (r.kind === "month" ? "month" : "fortnight");
 
+/**
+ * The monthly text: a month-end recap that reads right in a good or a slow month (no "strong",
+ * "best" or "outstanding"). Lines with a 0 are skipped; nobody with no activity is named.
+ */
+function monthText(r: PerfReport) {
+  const month = new Date(`${r.period.start}T00:00:00`);
+  const name = month.toLocaleString("en-IN", { month: "long" });
+  const next = new Date(month.getFullYear(), month.getMonth() + 1, 1).toLocaleString("en-IN", { month: "long" });
+  const active = r.rows.filter((x) => x.converted + x.siteVisits + x.revisits > 0);   // rank order
+  const sum = (k: "siteVisits" | "revisits" | "converted") => r.rows.reduce((t, x) => t + x[k], 0);
+  const team = [plural(sum("siteVisits"), "site visit", "site visits"), plural(sum("revisits"), "revisit", "revisits"), plural(sum("converted"), "closure", "closures")]
+    .filter((t) => !t.startsWith("0 ")).join(" · ");
+  const star = r.awards.find((a) => a.key === "revisits");
+  const first = active[0];
+  const lines: string[] = [];
+  if (first) {
+    const what = [first.siteVisits > 0 && plural(first.siteVisits, "site visit", "site visits"), first.converted > 0 && plural(first.converted, "closure", "closures"),
+      !first.siteVisits && !first.converted && plural(first.revisits, "revisit", "revisits")].filter(Boolean).join(" and ");
+    lines.push(`*Performer of the Month: ${first.name}* – ${what} in ${name}. Well done!`);
+  }
+  if (team) lines.push(`Team in ${name}: ${team}`);
+  if (active.length >= 3) lines.push(`Top 3: ${active.slice(0, 3).map((x) => `*${x.name}*`).join(", ")}`);
+  if (star && star.value > 0) lines.push(`*Follow-up Star of the Month: ${star.name}* – ${plural(star.value, "revisit", "revisits")}.`);
+  return [`*Yes2Broker – ${r.period.label} Monthly Report*`, r.note.trim(), ...lines,
+    `Thank you for your effort in ${name}, team. Every visit brings us closer to the next booking. Let's give ${next} our best!`]
+    .filter(Boolean).join("\n\n");
+}
+
 function shareText(r: PerfReport) {
+  if (r.kind === "month") return monthText(r);
   const active = r.rows.filter((x) => x.converted + x.siteVisits + x.revisits > 0);   // rows come in rank order
   const [first, ...rest] = active;
   const award = (key: PerfAward["key"]) => r.awards.find((a) => a.key === key);
