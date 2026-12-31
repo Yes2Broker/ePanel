@@ -10,6 +10,7 @@ import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 import { LiveTab } from "@/components/meeting/live";
 import { MomTab } from "@/components/meeting/mom";
+import { MyMeetings } from "@/components/meeting/todos";
 
 type Tab = "meeting" | "mom";
 const FOCUS_KEY = "y2b-meeting-focus";
@@ -40,11 +41,9 @@ export default function MeetingPage() {
 
   return (
     <div className={cn("space-y-4 md:space-y-5", focus ? "pt-3" : "pt-1 md:pt-4")}>
-      <div data-focus-hide><PageHeader title="Meeting MoM" /></div>
+      <div data-focus-hide><PageHeader title="Meeting MoM" subtitle={s && !s.me.canSee ? "Your To Do list and what was noted for you in the morning meetings." : undefined} /></div>
       <ErrorBanner message={q.error} onRetry={q.reload} />
-      {!s ? <Skeleton className="h-72" /> : !s.me.canSee ? (
-        <p className="text-sm text-ink-muted">Only the meeting host and Admin can open this page.</p>
-      ) : (
+      {!s ? <Skeleton className="h-72" /> : !s.me.canSee ? <MyMeetings /> : (
         <>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1"><Tabs tabs={TABS} value={tab} onChange={setTab} /></div>

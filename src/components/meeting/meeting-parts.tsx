@@ -106,10 +106,10 @@ export function PersonSidebar({ employeeId, date, collapsed, onCollapse, onClose
           <Section icon={ClipboardList} title="Questions" name="questions">
             <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
           </Section>
-          <Section icon={FileText} title="Previous day report" sub={p.prevReportDate ? formatDate(p.prevReportDate, { weekday: true }) : undefined} name="prev-report">
+          {!p.short && <Section icon={FileText} title="Previous day report" sub={p.prevReportDate ? formatDate(p.prevReportDate, { weekday: true }) : undefined} name="prev-report">
             {!p.prevReports.length ? <p className="px-1 py-2 text-sm text-ink-faint">No report before this day.</p>
               : <div className="space-y-3">{p.prevReports.map((r) => <PrevReport key={r.id} id={r.id} />)}</div>}
-          </Section>
+          </Section>}
           <Section icon={History} title="Previous meeting" sub={p.prevMeetingDate ? formatDate(p.prevMeetingDate, { weekday: true }) : undefined} name="prev-meeting">
             <MeetingCard name={p.name} date={p.prevMeetingDate} a={p.prevAnswers} />
           </Section>
@@ -149,7 +149,7 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
   const save = async () => {
     setSaving(true);
     try {
-      await api.meetingAnswerSave(p.date, p.id, { visitsToday: visits, builderMeeting: builder, leadQuality: lead, leadNote, suggestion, requirements, remarks });
+      await api.meetingAnswerSave(p.date, p.id, { visitsToday: p.short ? "" : visits, builderMeeting: builder, leadQuality: lead, leadNote, suggestion, requirements, remarks });
       draft.clear(); setSavedAt(new Date().toISOString()); toast(`Saved for ${p.name}.`); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
   };
@@ -168,6 +168,22 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
     <label className="block"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>{label}</span>
       <textarea rows={1} value={value} onChange={(e) => set(e.target.value)} aria-label={aria} maxLength={2000}
         className={cn(ic, "max-h-36 min-h-10 resize-none py-2 [field-sizing:content]")} /></label>
+  );
+  const saveBar = (
+    // Stays in view above the phone / narrow-window bottom bar.
+    <div className="sticky bottom-[var(--nav-h,0px)] -mx-3 flex items-center gap-3 rounded-b-2xl border-t border-surface-border bg-white px-3 pb-3 pt-2 md:bottom-0">
+      <PrimaryButton onClick={save} disabled={saving} title="Ctrl+Enter" className="flex-1 justify-center">{saving ? "Saving…" : p.short ? "Save remarks" : "Save answers"}</PrimaryButton>
+      {savedAt && <p className="flex shrink-0 items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
+    </div>
+  );
+  // Short form (owner, tech): only what was said, as Remarks.
+  if (p.short) return (
+    <DraftForm draft={draft} className="space-y-2.5">
+      <label className="block"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>What {p.name.split(" ")[0]} said / remarks</span>
+        <textarea rows={4} value={remarks} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" maxLength={2000}
+          className={cn(ic, "max-h-72 min-h-24 resize-none py-2 [field-sizing:content]")} /></label>
+      {saveBar}
+    </DraftForm>
   );
   return (
     <DraftForm draft={draft} className="space-y-2.5">
@@ -190,11 +206,7 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
       {area(suggestion, setSuggestion, "Suggestion", "Suggestion to help us grow faster")}
       {area(requirements, setRequirements, "Requirements", "Requirements (to make work easier and more efficient)")}
       {area(remarks, setRemarks, "Remarks", "Remarks")}
-      {/* Stays in view above the phone / narrow-window bottom bar. */}
-      <div className="sticky bottom-[var(--nav-h,0px)] -mx-3 flex items-center gap-3 rounded-b-2xl border-t border-surface-border bg-white px-3 pb-3 pt-2 md:bottom-0">
-        <PrimaryButton onClick={save} disabled={saving} title="Ctrl+Enter" className="flex-1 justify-center">{saving ? "Saving…" : "Save answers"}</PrimaryButton>
-        {savedAt && <p className="flex shrink-0 items-center gap-1 text-xs text-status-success" data-answers-saved><Check className="h-3.5 w-3.5" />Saved {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>}
-      </div>
+      {saveBar}
     </DraftForm>
   );
 }

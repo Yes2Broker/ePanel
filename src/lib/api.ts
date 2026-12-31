@@ -5,7 +5,7 @@ import {
   AttMonth, AttTeamMonthRow, AttTeamDayRow, AttDay, AttChange, AttImportResult, AttDashboard, PersonRef,
   SalesReportDetail, SalesReportRow, ReportChange, TeamSummaryGroup, SalesReportType,
   LeaveOverview, LeavePreview, LeaveApplication, LeaveDashboard, NotificationList,
-  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
+  PaidLeave, PaidLeaveInput, PaidLeaveDay, Asset, AssetInput, AssetKind, BuilderList, SvMeta, SvVisit, SvRowInput, SvLookup, SvGroupInput, TaMonth, PerfReport, PerfMine, CrmMatch, CrmSettings, CplData, CplSubscriptionInput, MeetingState, MeetingPerson, MeetingMom, MeetingMine, WaSettings, WaSettingsForm, ClosureList, ListOptions, ListKind, ListPage, Leaderboard, LbBanner,
   HotClient, HotClientInput, HotReportBlock, HotChange, ReportVisit, TaExtraInput,
 } from "@/types";
 
@@ -147,6 +147,11 @@ export const api = {
   meetingAnswerSave: (date: string, employeeId: string, data: Record<string, string>) => rpc<void>("meeting_answer_save", { p_date: date, p_emp: employeeId, p_data: data }),
   meetingMom: (date: string) => rpc<MeetingMom>("meeting_mom", { p_date: date }),
   meetingNotesSave: (date: string, notes: string) => rpc<void>("meeting_notes_save", { p_date: date, p_notes: notes }),
+  meetingAbsentSet: (date: string, employeeId: string, absent: boolean) => rpc<void>("meeting_absent_set", { p_date: date, p_emp: employeeId, p_absent: absent }),
+  meetingTodoAdd: (employeeId: string, task: string, due: string | null, date: string) => rpc<string>("meeting_todo_add", { p_emp: employeeId, p_task: task, p_due: due, p_date: date }),
+  meetingTodoDone: (id: string, done: boolean) => rpc<void>("meeting_todo_done", { p_id: id, p_done: done }),
+  meetingTodoDelete: (id: string) => rpc<void>("meeting_todo_delete", { p_id: id }),
+  meetingMine: () => rpc<MeetingMine>("meeting_mine"),
   cplProjectAliasSave: (crmName: string, target: string | null) => rpc<void>("cpl_project_alias_save", { p_crm_name: crmName, p_target: target }),
   crmSettingsGet: () => rpc<CrmSettings>("crm_settings_get"),
   crmSettingsSave: (inactive: string[], aliases: { alias: string; employeeId: string }[]) => rpc<void>("crm_settings_save", { p_inactive: inactive, p_aliases: aliases }),

@@ -1,8 +1,14 @@
 -- ===========================================================================
 -- Morning Meeting. The call itself runs in Google Meet; ePanel is the host's side panel
 -- (Meeting MoM, "Meeting" tab): pick a person, see their previous day report and previous
--- meeting, fill today's answers. Answers and the day's MoM notes: host and Admin only.
--- The host = "Meeting host" permission (on for EMP002) or Admin.
+-- meeting, fill today's answers. The host = "Meeting host" permission or Admin.
+--   * Host and Admin: everyone's answers, the MoM, To Do lists, "Not attended". The host is in
+--     their own list too.
+--   * Everyone else: Meeting MoM shows their own meetings (answers, Not attended) and their
+--     To Do list (they can tick their own tasks done).
+--   * To Do: per person; open tasks show at every meeting until ticked done.
+--   * "Meeting: short form" permission (e.g. the owner, tech): no report; only Remarks, To Do
+--     and the previous meeting.
 --
 -- Run after cost_per_lead.sql (it adds the "Meeting host" permission).
 -- Safe to re-run: creates what's missing, replaces this file's functions and removes the old
@@ -12,7 +18,7 @@
 -- "Meeting host" permission (off by default; on for EMP002).
 create or replace function private.modules() returns text[]
 language sql immutable as $$
-  select array['attendance','tasks','normalReport','soleSelling','builderData','builderManage','analytics','leave','assist','leaderboard','lists','closuresView','closuresEdit','cpl','meetingHost']
+  select array['attendance','tasks','normalReport','soleSelling','builderData','builderManage','analytics','leave','assist','leaderboard','lists','closuresView','closuresEdit','cpl','meetingHost','meetingShort']
 $$;
 
 create or replace function private.default_permission(e public.employees, p_module text) returns boolean
@@ -34,6 +40,7 @@ language sql stable as $$
     when 'cpl' then false
     -- Morning Meeting host (meeting.sql): off until switched on.
     when 'meetingHost' then false
+    when 'meetingShort' then false
     else false
   end
 $$;
@@ -102,6 +109,26 @@ create table if not exists meeting_answers (
   primary key (meeting_date, employee_id)
 );
 
+-- "Not attended" (host marks it).
+alter table meeting_answers add column if not exists absent boolean not null default false;
+
+-- To Do per person: open until ticked done; shown at every meeting.
+create table if not exists meeting_todos (
+  id uuid primary key default gen_random_uuid(),
+  employee_id text not null references employees(id) on update cascade on delete cascade,
+  task text not null check (length(trim(task)) between 1 and 500),
+  due_date date,
+  added_on date not null,
+  added_by text references employees(id) on update cascade on delete set null,
+  added_at timestamptz not null default now(),
+  done_at timestamptz,
+  done_by text references employees(id) on update cascade on delete set null
+);
+create index if not exists meeting_todos_emp_idx on meeting_todos (employee_id, done_at);
+create index if not exists meeting_todos_added_idx on meeting_todos (added_on);
+alter table meeting_todos enable row level security;
+revoke all on meeting_todos from anon, authenticated;
+
 alter table meetings enable row level security;
 alter table meeting_presence enable row level security;
 alter table meeting_signals enable row level security;
@@ -121,6 +148,23 @@ $$;
 create or replace function private.meeting_can_see(e public.employees) returns boolean
 language sql stable set search_path = public, private as $$
   select e.role = 'Admin' or private.meeting_is_host(e)
+$$;
+
+-- Short form: no report in the meeting; only Remarks, To Do and the previous meeting.
+create or replace function private.meeting_short(p_emp text) returns boolean
+language sql stable set search_path = public, private as $$
+  select coalesce((select (private.permissions_json(e) ->> 'meetingShort')::boolean from employees e where e.id = p_emp), false)
+$$;
+
+-- One person's To Do list: open tasks, plus those ticked on p_date (so today's ticks stay in view).
+create or replace function private.meeting_todo_json(p_emp text, p_date date) returns jsonb
+language sql stable set search_path = public, private as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'task', t.task, 'due', t.due_date, 'addedOn', t.added_on,
+           'addedBy', (select name from employees where id = t.added_by), 'doneAt', t.done_at,
+           'doneBy', (select name from employees where id = t.done_by))
+         order by (t.done_at is not null), t.due_date nulls last, t.added_at), '[]'::jsonb)
+  from meeting_todos t
+  where t.employee_id = p_emp and (t.done_at is null or (t.done_at at time zone private.tz())::date = p_date)
 $$;
 
 create or replace function private.meeting_setting(p_key text, p_default text) returns text
@@ -166,10 +210,12 @@ begin
     'me', jsonb_build_object('id', me.id, 'isHost', v_is_host, 'canSee', private.meeting_can_see(me)),
     'roster', case when not v_is_host then null else coalesce((
       select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'groups', private.meeting_groups(e),
-               'off', private.day_off(e, v_today),
-               'answered', exists (select 1 from meeting_answers a where a.meeting_date = v_today and a.employee_id = e.id))
+               'off', private.day_off(e, v_today), 'me', e.id = me.id, 'short', private.meeting_short(e.id),
+               'answered', exists (select 1 from meeting_answers a where a.meeting_date = v_today and a.employee_id = e.id and not a.absent),
+               'absent', exists (select 1 from meeting_answers a where a.meeting_date = v_today and a.employee_id = e.id and a.absent),
+               'todos', (select count(*) from meeting_todos t where t.employee_id = e.id and t.done_at is null))
              order by lower(e.name))
-      from employees e where e.status = 'Active' and e.id <> me.id), '[]'::jsonb) end
+      from employees e where e.status = 'Active'), '[]'::jsonb) end
   );
 end $$;
 
@@ -220,25 +266,30 @@ end $$;
 
 -- One person, for the host's form: that day's answers, visits due today, their last
 -- day's reports (numbers) and their previous meeting answers.
--- Host / Admin: anyone. Everyone else: only themselves (previous day report and previous
--- meeting; today's answers stay with the host and Admin).
+-- Host / Admin: anyone. Everyone else: only themselves (read-only).
 create or replace function public.meeting_person(p_token text, p_emp text, p_date date) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
   me employees := private.session_employee(p_token);
   v_see boolean := private.meeting_can_see(me);
+  v_short boolean := private.meeting_short(p_emp);
   v_prev date;
   v_prev_meeting date;
 begin
   if not v_see and p_emp is distinct from me.id then raise exception 'Only the meeting host and Admin can see this.' using errcode = '42501'; end if;
   if not exists (select 1 from employees where id = p_emp) then raise exception 'Employee not found.' using errcode = 'P0002'; end if;
-  select max(report_date) into v_prev from sales_reports where employee_id = p_emp and deleted_at is null and report_date < p_date;
+  -- Short form: no report.
+  if not v_short then
+    select max(report_date) into v_prev from sales_reports where employee_id = p_emp and deleted_at is null and report_date < p_date;
+  end if;
   select max(meeting_date) into v_prev_meeting from meeting_answers where employee_id = p_emp and meeting_date < p_date;
   return jsonb_build_object(
     'id', p_emp, 'name', (select name from employees where id = p_emp), 'date', p_date,
     'groups', (select private.meeting_groups(e) from employees e where e.id = p_emp),
     'visitsDue', private.meeting_visits_due(p_emp, p_date),
-    'answers', case when v_see then (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = p_emp) end,
+    'short', v_short,
+    'todos', private.meeting_todo_json(p_emp, p_date),
+    'answers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = p_emp),
     'prevReportDate', v_prev,
     'prevReports', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', private.report_title(r.report_type, r.project_id),
                        'leads', r.leads, 'calls', r.calls, 'positive', r.positive, 'scheduled', r.scheduled, 'done', r.done, 'walkIn', r.walk_in, 'tokens', r.tokens,
@@ -289,11 +340,14 @@ begin
                select meeting_date as d from meetings union select meeting_date from meeting_answers) x), '[]'::jsonb),
     'people', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'groups', private.meeting_groups(e),
                  'off', private.day_off(e, p_date), 'joinedAt', p.first_joined_at,
+                 'absent', coalesce((select a.absent from meeting_answers a where a.meeting_date = p_date and a.employee_id = e.id), false),
+                 'todos', coalesce((select jsonb_agg(jsonb_build_object('task', t.task, 'due', t.due_date, 'done', t.done_at is not null) order by t.added_at)
+                                    from meeting_todos t where t.employee_id = e.id and t.added_on = p_date), '[]'::jsonb),
                  'answers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = e.id))
                order by lower(e.name))
              from employees e left join meeting_presence p on p.meeting_date = p_date and p.employee_id = e.id
              where (e.status = 'Active' or p.employee_id is not null or exists (select 1 from meeting_answers a where a.meeting_date = p_date and a.employee_id = e.id))
-               and e.id is distinct from m.host_id), '[]'::jsonb)
+), '[]'::jsonb)
   );
 end $$;
 
@@ -305,6 +359,71 @@ begin
   if p_date is null or p_date > private.today() then raise exception 'Pick the meeting date.' using errcode = '22023'; end if;
   insert into meetings (meeting_date, notes, notes_by, notes_at) values (p_date, left(coalesce(p_notes, ''), 20000), me.id, now())
   on conflict (meeting_date) do update set notes = excluded.notes, notes_by = me.id, notes_at = now();
+end $$;
+
+-- "Not attended" on / off (host + Admin). Keeps any answers already saved.
+create or replace function public.meeting_absent_set(p_token text, p_date date, p_emp text, p_absent boolean) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_see(p_token);
+begin
+  if p_date is null or p_date > private.today() then raise exception 'Pick the meeting date.' using errcode = '22023'; end if;
+  if not exists (select 1 from employees where id = p_emp) then raise exception 'Employee not found.' using errcode = 'P0002'; end if;
+  insert into meeting_answers (meeting_date, employee_id, absent, updated_by, updated_at) values (p_date, p_emp, coalesce(p_absent, false), me.id, now())
+  on conflict (meeting_date, employee_id) do update set absent = excluded.absent, updated_by = me.id, updated_at = now();
+end $$;
+
+-- To Do: add (host + Admin), tick / untick (host, Admin or the person), delete (host + Admin).
+create or replace function public.meeting_todo_add(p_token text, p_emp text, p_task text, p_due date, p_date date) returns uuid
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_see(p_token);
+  v_task text := trim(coalesce(p_task, ''));
+  v_id uuid;
+begin
+  if not exists (select 1 from employees where id = p_emp) then raise exception 'Employee not found.' using errcode = 'P0002'; end if;
+  if v_task = '' then raise exception 'Type the task.' using errcode = '22023'; end if;
+  if length(v_task) > 500 then raise exception 'Keep the task under 500 characters.' using errcode = '22023'; end if;
+  insert into meeting_todos (employee_id, task, due_date, added_on, added_by)
+  values (p_emp, v_task, p_due, least(coalesce(p_date, private.today()), private.today()), me.id) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.meeting_todo_done(p_token text, p_id uuid, p_done boolean) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.session_employee(p_token);
+  t meeting_todos;
+begin
+  select * into t from meeting_todos where id = p_id;
+  if not found then raise exception 'Task not found.' using errcode = 'P0002'; end if;
+  if not (private.meeting_can_see(me) or t.employee_id = me.id) then raise exception 'You can only tick your own tasks.' using errcode = '42501'; end if;
+  update meeting_todos set done_at = case when p_done then coalesce(done_at, now()) end, done_by = case when p_done then coalesce(done_by, me.id) end where id = p_id;
+end $$;
+
+create or replace function public.meeting_todo_delete(p_token text, p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_see(p_token);
+begin
+  delete from meeting_todos where id = p_id;
+  if not found then raise exception 'Task not found.' using errcode = 'P0002'; end if;
+end $$;
+
+-- Everyone: their own meetings (newest first, last 60) and their To Do list.
+create or replace function public.meeting_mine(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public, private as $$
+declare
+  me employees := private.session_employee(p_token);
+begin
+  return jsonb_build_object(
+    'today', private.today(), 'id', me.id, 'name', me.name, 'short', private.meeting_short(me.id),
+    'todos', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'task', t.task, 'due', t.due_date, 'addedOn', t.added_on,
+               'addedBy', (select name from employees where id = t.added_by), 'doneAt', t.done_at, 'doneBy', (select name from employees where id = t.done_by))
+             order by (t.done_at is not null), t.due_date nulls last, t.added_at desc)
+             from meeting_todos t where t.employee_id = me.id and (t.done_at is null or t.done_at > now() - interval '30 days')), '[]'::jsonb),
+    'meetings', coalesce((select jsonb_agg(jsonb_build_object('date', x.meeting_date, 'answers', to_jsonb(x) - 'meeting_date' - 'employee_id') order by x.meeting_date desc)
+             from (select * from meeting_answers a where a.employee_id = me.id order by a.meeting_date desc limit 60) x), '[]'::jsonb));
 end $$;
 
 -- The video call moved to Google Meet: the old call functions are removed (safe to re-run).
@@ -331,7 +450,8 @@ declare
 begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('meeting_state','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_report')
+    where n.nspname = 'public' and p.proname in ('meeting_state','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_report',
+                                                     'meeting_absent_set','meeting_todo_add','meeting_todo_done','meeting_todo_delete','meeting_mine')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

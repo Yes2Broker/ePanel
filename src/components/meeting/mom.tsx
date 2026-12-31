@@ -26,8 +26,8 @@ export function MomTab({ today }: { today: string }) {
   const d = q.data;
 
   const exportCsv = (m: MeetingMom) => {
-    const rows = [["Name", "Group", "Off", "Visits scheduled today", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
-      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.off ?? "", p.answers?.visits_today ?? "",
+    const rows = [["Name", "Group", "Off", "Not attended", "To Do", "Visits scheduled today", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
+      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.off ?? "", p.absent ? "Yes" : "", (p.todos ?? []).map((t) => t.task).join("; "), p.answers?.visits_today ?? "",
         p.answers?.builder_meeting ?? "", p.answers?.lead_quality ?? "", p.answers?.lead_note ?? "", p.answers?.suggestion ?? "", p.answers?.requirements ?? "", p.answers?.remarks ?? ""])];
     const text = `MoM ${m.date}\n${m.notes ? `Notes: ${m.notes.replace(/\n/g, " ")}\n` : ""}\n` + rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
@@ -60,16 +60,17 @@ export function MomTab({ today }: { today: string }) {
             <Card className="overflow-x-auto">
               <table className="w-full text-sm" data-mom>
                 <thead><tr className={tableHeadCls}>
-                  {["Name", "Visits", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
+                  {["Name", "Visits", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks", "To Do"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
                 </tr></thead>
                 <tbody className="divide-y divide-surface-border">
                   {[...d.people].sort((a, b) => groupOrder(a.groups[0] ?? "Other", b.groups[0] ?? "Other") || a.name.localeCompare(b.name)).map((p) => (
                     <tr key={p.id} className="cursor-pointer align-top hover:bg-surface/60" onClick={() => { setPerson(p.id); setCollapsed(false); }} data-mom-row={p.name}>
-                      <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}{p.off ? ` · ${p.off}` : ""}</span></td>
+                      <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}{p.off ? ` · ${p.off}` : ""}</span>{p.absent && <span className="mt-0.5 inline-block rounded-full bg-status-dangerBg px-2 py-0.5 text-[11px] font-semibold text-status-danger">Not attended</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{p.answers?.visits_today ?? "-"}</td>
                       {[p.answers?.builder_meeting, [p.answers?.lead_quality, p.answers?.lead_note].filter(Boolean).join(" · "), p.answers?.suggestion, p.answers?.requirements, p.answers?.remarks].map((v, i) => (
                         <td key={i} className="max-w-[16rem] whitespace-pre-wrap break-words px-3 py-2 text-ink-muted">{v || "-"}</td>
                       ))}
+                      <td className="max-w-[16rem] px-3 py-2 text-ink-muted">{p.todos?.length ? p.todos.map((t, k) => <span key={k} className={cn("block", t.done && "line-through")}>{t.task}{t.due ? ` (by ${formatDate(t.due)})` : ""}</span>) : "-"}</td>
                     </tr>
                   ))}
                 </tbody>

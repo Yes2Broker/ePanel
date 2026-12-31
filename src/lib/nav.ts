@@ -39,7 +39,8 @@ function itemsFor(user: Employee, permissions: Permissions | null) {
     performance: user.role === "Admin" && ({ href: "/performance", label: "Performance", icon: Award } as NavItem),
     // Cost Per Lead: the "Cost Per Lead" permission (off by default).
     // Morning Meeting (call in Google Meet): the host's side panel + MoM, host and Admin only.
-    meetingMom: (user.role === "Admin" || can("meetingHost")) && ({ href: "/meeting", label: "Meeting MoM", short: "MoM", icon: NotebookText } as NavItem),
+    // Everyone: the host / Admin run the meeting here; everyone else sees their own meetings and To Do list.
+    meetingMom: { href: "/meeting", label: "Meeting MoM", short: "MoM", icon: NotebookText } as NavItem,
     costPerLead: can("cpl") && ({ href: "/cost-per-lead", label: "Cost Per Lead", short: "CPL", icon: IndianRupee } as NavItem),
     closures: can("closuresView") && ({ href: "/closures", label: "Closures", icon: Handshake } as NavItem),
     siteVisits: !!permissions?.siteVisits && ({ href: "/site-visits", label: "Site Visits", short: "Visits", icon: MapPin } as NavItem),

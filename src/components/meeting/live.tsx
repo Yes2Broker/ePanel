@@ -2,7 +2,7 @@
 // draft-exempt: the name search is a filter; answers keep drafts in RoomPersonDetails (AnswerForm).
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, List, Search } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, List, Search, UserX } from "lucide-react";
 import { Skeleton } from "@/components/ui/page";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -43,7 +43,8 @@ export function LiveTab() {
   const s = q.data;
   if (!s) return <Skeleton className="h-72" />;
   const people = ordered(s.roster ?? []);
-  const done = people.filter((p) => p.answered).length;
+  const done = people.filter((p) => p.answered || p.absent).length;
+  const absent = people.filter((p) => p.absent).length;
   const i = people.findIndex((p) => p.id === person);
   const go = (k: number) => { const n = people[k]; if (n) { setPerson(n.id); window.scrollTo({ top: 0 }); } };
   goRef.current = person && i >= 0 ? go : null;
@@ -70,7 +71,7 @@ export function LiveTab() {
   const shown = people.filter((p) => !search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="space-y-3" data-live-list>
-      <p className="text-sm text-ink-muted"><b className="text-ink">{done}</b> of {people.filter((p) => !p.off).length} done today. Tap a name to see their previous day and fill today&apos;s questions.</p>
+      <p className="text-sm text-ink-muted"><b className="text-ink">{done}</b> of {people.filter((p) => !p.off).length} done today{absent ? <>, <b className="text-status-danger">{absent}</b> not attended</> : null}. Tap a name to see their previous day and fill today&apos;s questions.</p>
       <label className="flex h-11 items-center gap-2 rounded-xl border border-surface-border bg-white px-3 text-sm text-ink-muted focus-within:border-brand">
         <Search className="h-4 w-4 shrink-0" />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search people" className="min-w-0 flex-1 bg-transparent text-ink outline-none" />
@@ -80,13 +81,14 @@ export function LiveTab() {
           <li key={p.id}>
             <button type="button" onClick={() => setPerson(p.id)} data-person={p.name}
               className={cn("flex min-h-12 w-full items-center gap-2.5 px-3 text-left text-sm hover:bg-surface/60", p.off && "text-ink-faint")}>
-              <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", p.answered ? "bg-status-success text-white" : "bg-surface text-ink-muted")}>
-                {p.answered ? <Check className="h-4 w-4" aria-label="Done" /> : initials(p.name)}
+              <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", p.absent ? "bg-status-danger text-white" : p.answered ? "bg-status-success text-white" : "bg-surface text-ink-muted")}>
+                {p.absent ? <UserX className="h-4 w-4" aria-label="Not attended" /> : p.answered ? <Check className="h-4 w-4" aria-label="Done" /> : initials(p.name)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-ink">{p.name}</span>
-                <span className="block truncate text-xs text-ink-faint">{p.off ?? p.groups.join(", ")}</span>
+                <span className="block truncate font-medium text-ink">{p.name}{p.me && <span className="ml-1.5 text-xs font-normal text-ink-faint">(you)</span>}</span>
+                <span className={cn("block truncate text-xs", p.absent ? "text-status-danger" : "text-ink-faint")}>{p.absent ? "Not attended" : p.off ?? (p.short ? "Remarks only" : p.groups.join(", "))}</span>
               </span>
+              {!!p.todos && <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand" title={`${p.todos} open task${p.todos === 1 ? "" : "s"}`}>{p.todos} to do</span>}
               <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" />
             </button>
           </li>

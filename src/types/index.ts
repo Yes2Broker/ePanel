@@ -36,6 +36,7 @@ export const MODULE_KEYS = [
   "closuresEdit",
   "cpl",
   "meetingHost",
+  "meetingShort",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -586,15 +587,22 @@ export interface CplData {
 export interface CplSubscriptionInput { sourceId: string; cost: string; projects: string; validityDays: string; activationDate: string; validityMonths: string }
 
 // Morning Meeting — see supabase/meeting.sql
-export interface MeetingRosterRow { id: string; name: string; groups: string[]; off: string | null; answered: boolean }
+export interface MeetingRosterRow {
+  id: string; name: string; groups: string[]; off: string | null; answered: boolean;
+  /** The host themself */ me?: boolean; /** Short form (no report) */ short?: boolean; absent?: boolean; /** Open To Do tasks */ todos?: number;
+}
+export interface MeetingTodo { id: string; task: string; due: string | null; addedOn: string; addedBy: string | null; doneAt: string | null; doneBy: string | null }
+/** Everyone's own Meeting MoM page. */
+export interface MeetingMine { today: string; id: string; name: string; short: boolean; todos: MeetingTodo[]; meetings: { date: string; answers: MeetingAnswers }[] }
 export interface MeetingState {
   today: string;
   me: { id: string; isHost: boolean; canSee: boolean };
   roster: MeetingRosterRow[] | null;
 }
-export interface MeetingAnswers { visits_today: number | null; builder_meeting: string; lead_quality: "" | "Good" | "Average" | "Poor"; lead_note: string; suggestion: string; requirements: string; remarks: string; updated_at?: string }
+export interface MeetingAnswers { visits_today: number | null; builder_meeting: string; lead_quality: "" | "Good" | "Average" | "Poor"; lead_note: string; suggestion: string; requirements: string; remarks: string; absent?: boolean; updated_at?: string }
 export interface MeetingPerson {
   id: string; name: string; date: string; groups: string[]; visitsDue: number; answers: MeetingAnswers | null;
+  /** Short form: no report, only Remarks + To Do. */ short?: boolean; todos?: MeetingTodo[];
   prevReportDate: string | null;
   prevReports: { id: string; title: string; leads: number; calls: number; positive: number; scheduled: number; done: number; walkIn: number; tokens: number;
     mtdTokens?: number; visits?: { client: string; time: string }[]; scheduledList?: { client: string; date: string; rescheduleDate: string | null; status: string }[] }[];
@@ -603,7 +611,7 @@ export interface MeetingPerson {
 export interface MeetingMom {
   date: string; today: string; notes: string; notesBy: string | null; notesAt: string | null; host: string | null; startedAt: string | null; endedAt: string | null;
   days: string[];
-  people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null }[];
+  people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null; absent?: boolean; todos?: { task: string; due: string | null; done: boolean }[] }[];
 }
 
 /** Daily Reports -> Site visits (report_visits.sql). type: a "Site visit done" or a Sole Selling walk-in. */

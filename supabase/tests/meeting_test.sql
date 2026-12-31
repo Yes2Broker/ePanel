@@ -55,11 +55,50 @@ begin
   if not (x ->> 'answered')::boolean then fails := fails || ' answered'; end if;
   begin perform public.meeting_mom(t_a, d); fails := fails || ' guest-mom'; exception when insufficient_privilege then null; end;
 
-  -- Own previous day: everyone; others: no. Today's answers stay hidden from the person.
+  -- Everyone sees their own meeting (read-only); others: no.
   r := public.meeting_person(t_a, 'TST962', private.today());
-  if r -> 'answers' <> 'null'::jsonb or r ->> 'name' is null then fails := fails || ' self-person'; end if;
+  if r -> 'answers' ->> 'remarks' <> 'ok' or r ->> 'name' is null then fails := fails || ' self-person'; end if;
   if public.meeting_person(t_a, 'TST962', d + 1) -> 'prevAnswers' ->> 'remarks' <> 'ok' then fails := fails || ' self-prev'; end if;
   begin perform public.meeting_person(t_a, 'TST963', private.today()); fails := fails || ' other-person'; exception when insufficient_privilege then null; end;
+
+  -- The host is in their own list.
+  if not exists (select 1 from jsonb_array_elements(public.meeting_state(t_host, null, 0) -> 'roster') v where v ->> 'id' = 'TST961' and (v ->> 'me')::boolean)
+    then fails := fails || ' host-self'; end if;
+
+  -- Not attended: host only; shows in the list and the MoM; keeps answers.
+  begin perform public.meeting_absent_set(t_a, d, 'TST963', true); fails := fails || ' guest-absent'; exception when insufficient_privilege then null; end;
+  perform public.meeting_absent_set(t_host, d, 'TST963', true);
+  x := (select v from jsonb_array_elements(public.meeting_state(t_host, null, 0) -> 'roster') v where v ->> 'id' = 'TST963');
+  if not (x ->> 'absent')::boolean or (x ->> 'answered')::boolean then fails := fails || ' absent-roster'; end if;
+  if not (select (v ->> 'absent')::boolean from jsonb_array_elements(public.meeting_mom(t_host, d) -> 'people') v where v ->> 'id' = 'TST963') then fails := fails || ' absent-mom'; end if;
+  perform public.meeting_absent_set(t_host, d, 'TST962', true);
+  if public.meeting_person(t_host, 'TST962', d) -> 'answers' ->> 'remarks' <> 'ok' then fails := fails || ' absent-keeps'; end if;
+  perform public.meeting_absent_set(t_host, d, 'TST962', false);
+
+  -- To Do: host adds; carries over; the person ticks their own; others can't.
+  declare v_t uuid; begin
+    begin perform public.meeting_todo_add(t_a, 'TST962', 'x', null, d); fails := fails || ' guest-todo'; exception when insufficient_privilege then null; end;
+    begin perform public.meeting_todo_add(t_host, 'TST962', '  ', null, d); fails := fails || ' empty-todo'; exception when invalid_parameter_value then null; end;
+    v_t := public.meeting_todo_add(t_host, 'TST962', 'Call the builder', d + 2, d);
+    if jsonb_array_length(public.meeting_person(t_host, 'TST962', d + 3) -> 'todos') <> 1 then fails := fails || ' todo-carry'; end if;
+    if (select (v ->> 'todos')::int from jsonb_array_elements(public.meeting_state(t_host, null, 0) -> 'roster') v where v ->> 'id' = 'TST962') <> 1 then fails := fails || ' todo-count'; end if;
+    if jsonb_array_length(public.meeting_mom(t_host, d) -> 'people' -> 0 -> 'todos') is null then fails := fails || ' todo-mom'; end if;
+    begin perform public.meeting_todo_done(t_b, v_t, true); fails := fails || ' other-tick'; exception when insufficient_privilege then null; end;
+    perform public.meeting_todo_done(t_a, v_t, true);
+    r := public.meeting_mine(t_a);
+    if r -> 'todos' -> 0 ->> 'doneAt' is null or r -> 'todos' -> 0 ->> 'doneBy' <> 'Test A Mt' then fails := fails || ' mine-todo'; end if;
+    if r -> 'meetings' -> 0 -> 'answers' ->> 'remarks' <> 'ok' then fails := fails || ' mine-meetings'; end if;
+    if jsonb_array_length(public.meeting_person(t_host, 'TST962', d + 3) -> 'todos') <> 0 then fails := fails || ' todo-done-hidden-later'; end if;
+    begin perform public.meeting_todo_delete(t_a, v_t); fails := fails || ' guest-delete'; exception when insufficient_privilege then null; end;
+    perform public.meeting_todo_delete(t_host, v_t);
+  end;
+
+  -- Short form: no report, still the previous meeting.
+  insert into sales_reports (employee_id, report_date, report_type) values ('TST962', d - 1, 'Normal');
+  if jsonb_array_length(public.meeting_person(t_host, 'TST962', d) -> 'prevReports') <> 1 then fails := fails || ' report-normal'; end if;
+  insert into employee_permissions values ('TST962', 'meetingShort', true);
+  r := public.meeting_person(t_host, 'TST962', d + 1);
+  if not (r ->> 'short')::boolean or jsonb_array_length(r -> 'prevReports') <> 0 or r -> 'prevAnswers' ->> 'remarks' <> 'ok' then fails := fails || ' short'; end if;
 
   if fails <> '' then raise exception 'meeting_test: FAILED:%', fails; end if;
   raise notice 'meeting_test: PASSED';

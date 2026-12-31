@@ -42,6 +42,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { key: "attendance", label: "Attendance", hint: "See their attendance and travel allowance." },
     { key: "leave", label: "Leave", hint: "Apply for leave." },
     { key: "meetingHost", label: "Morning Meeting host", hint: "Run the morning meeting and write the MoM." },
+    { key: "meetingShort", label: "Meeting: short form", hint: "No daily report in the meeting: only Remarks, To Do and the previous meeting (e.g. owner, tech)." },
     { key: "leaderboard", label: "Leaderboard", hint: "See the leaderboard page." },
   ] },
   { label: "Tools", rows: [
@@ -66,20 +67,23 @@ export default function AdminPermissionsPage() {
     if (!selectedId && active.length) setSelectedId(active[0].id);
   }, [active, selectedId]);
 
-  const permissions = useApi(() => (selectedId ? api.getPermissions(selectedId) : Promise.resolve(null)), [selectedId]);
+  // Tagged with the person, so the previous person's switches never show (or save) under a new name.
+  const permissions = useApi(() => (selectedId ? api.getPermissions(selectedId).then((p) => ({ id: selectedId, p })) : Promise.resolve(null)), [selectedId]);
   const employee = active.find((e) => e.id === selectedId);
+  const current = permissions.data && permissions.data.id === selectedId ? permissions.data.p : null;
 
   const save = async (changes: Partial<Record<ModuleKey, boolean>>) => {
-    if (!selectedId || !permissions.data) return;
-    const before = permissions.data;
-    permissions.setData({ ...before, ...changes });
+    if (!selectedId || !current) return;
+    const before = current;
+    const id = selectedId;
+    permissions.setData({ id, p: { ...before, ...changes } });
     try {
       for (const [k, v] of Object.entries(changes)) {
-        if (before[k as ModuleKey] !== v) await api.setPermission(selectedId, k as ModuleKey, !!v);
+        if (before[k as ModuleKey] !== v) await api.setPermission(id, k as ModuleKey, !!v);
       }
       if (selectedId === user?.id) refresh(); // your own sidebar should update straight away
     } catch (err) {
-      permissions.setData(before);
+      permissions.setData({ id, p: before });
       toast(errorMessage(err), "error");
     }
   };
@@ -136,8 +140,8 @@ export default function AdminPermissionsPage() {
             </Card>
           )}
           <ErrorBanner message={permissions.error} onRetry={permissions.reload} />
-          {employee && (permissions.loading && !permissions.data ? <Loading /> : permissions.data && (
-            <PermissionGroups employee={employee} p={permissions.data} busy={permissions.loading} onSave={save} />
+          {employee && (!current ? !permissions.error && <Loading /> : (
+            <PermissionGroups employee={employee} p={current} busy={permissions.loading} onSave={save} />
           ))}
         </div>
       </div>

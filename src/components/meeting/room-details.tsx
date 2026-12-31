@@ -9,6 +9,7 @@ import { dayMonth } from "@/components/reports/hot-clients";
 import { OFFICE_TZ, cn, formatDate, initials } from "@/lib/utils";
 import type { HotReportBlock, MeetingAnswers, MeetingPerson, SalesReportDetail } from "@/types";
 import { AnswerForm } from "@/components/meeting/meeting-parts";
+import { AbsentButton, TodoList } from "@/components/meeting/todos";
 
 /*
  * The meeting side panel's "previous day" box: one card, two tabs.
@@ -184,12 +185,19 @@ function ReportBody({ r }: { r: SalesReportDetail & { hot: HotReportBlock | null
   );
 }
 
-function MeetingPanel({ a }: { a: MeetingAnswers | null }) {
+function MeetingPanel({ a, short }: { a: MeetingAnswers | null; short?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!a) return <p className={cn("py-1 text-[12px]", faint)}>No earlier meeting answers.</p>;
+  if (short) return (
+    <div data-meeting-card>
+      {a.absent && <p className="mb-1 text-[12px] font-semibold text-status-danger">Not attended</p>}
+      <p className="whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-ink">{a.remarks || <span className={faint}>No remarks.</span>}</p>
+    </div>
+  );
   const lines = ([["Builder", a.builder_meeting], ["Suggestion", a.suggestion], ["Requirements", a.requirements], ["Remarks", a.remarks]] as [string, string][]);
   return (
     <div data-meeting-card>
+      {a.absent && <p className="mb-1 text-[12px] font-semibold text-status-danger">Not attended</p>}
       <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
         <span className="rounded-full bg-surface px-2 py-0.5 font-semibold text-ink">Visits {a.visits_today ?? "-"}</span>
         {a.lead_quality && (
@@ -209,13 +217,14 @@ function MeetingPanel({ a }: { a: MeetingAnswers | null }) {
 
 /** One card, Report | Meeting tabs. Grows with its content: the page does the scrolling. */
 export function PrevDayBox({ p }: { p: MeetingPerson }) {
-  const [tab, setTab] = useState<"report" | "meeting">("report");
+  const [tab, setTab] = useState<"report" | "meeting">(p.short ? "meeting" : "report");
   const [pick, setPick] = useState(0);
   const reports = p.prevReports;
   const current = reports[Math.min(pick, reports.length - 1)];
   const tabCls = (on: boolean) => cn("min-w-0 flex-1 truncate rounded-lg py-2 text-[12px] font-semibold transition-colors", on ? "bg-white text-ink shadow-card" : "text-ink-muted hover:text-ink");
   return (
     <section className={cn(box, "p-3")} data-prev-day>
+      {p.short ? <p className="text-[12px] font-semibold text-ink-muted" data-section="prev-meeting">Previous meeting{p.prevMeetingDate ? ` · ${dayMonth(p.prevMeetingDate)}` : ""}</p> : (
       <div className="flex gap-1 rounded-xl bg-surface p-[3px]" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "report"} onClick={() => setTab("report")} className={tabCls(tab === "report")} data-section="prev-report">
           Report{p.prevReportDate ? ` · ${dayMonth(p.prevReportDate)}` : ""}
@@ -224,6 +233,7 @@ export function PrevDayBox({ p }: { p: MeetingPerson }) {
           Meeting{p.prevMeetingDate ? ` · ${dayMonth(p.prevMeetingDate)}` : ""}
         </button>
       </div>
+      )}
       <div className="mt-3">
         {tab === "report" ? (
           !current ? <p className={cn("py-1 text-[12px]", faint)}>No report before this day.</p> : (
@@ -241,14 +251,14 @@ export function PrevDayBox({ p }: { p: MeetingPerson }) {
               <ReportPanel key={current.id} id={current.id} />
             </>
           )
-        ) : <MeetingPanel a={p.prevAnswers} />}
+        ) : <MeetingPanel a={p.prevAnswers} short={p.short} />}
       </div>
     </section>
   );
 }
 
 /** One person: who, the previous day card, today's questions. */
-export function RoomPersonDetails({ employeeId, date, onSaved, actions }: { employeeId: string; date: string; onSaved?: () => void; actions?: React.ReactNode }) {
+export function RoomPersonDetails({ employeeId, date, onSaved, actions, manage = true }: { employeeId: string; date: string; onSaved?: () => void; actions?: React.ReactNode; manage?: boolean }) {
   const q = useApi(() => api.meetingPerson(employeeId, date), [employeeId, date]);
   const p = q.data;
   return (
@@ -260,12 +270,15 @@ export function RoomPersonDetails({ employeeId, date, onSaved, actions }: { empl
           <p className={cn("truncate text-xs", muted)}>{p ? `${p.groups.join(", ")} · ${formatDate(date, { weekday: true })}` : ""}</p>
         </div>
         {actions}
+        {p && manage && <AbsentButton absent={!!p.answers?.absent} employeeId={p.id} date={date} onChange={() => { q.reload(); onSaved?.(); }} />}
       </div>
       {!p ? <><Shimmer className="h-72" /><Shimmer className="h-64" /></> : (
         <>
+          {p.answers?.absent && <p className="rounded-2xl bg-status-dangerBg px-3 py-2 text-[12.5px] font-medium text-status-danger" data-absent>Marked as not attended today. You can still add remarks and tasks.</p>}
           <PrevDayBox key={p.id} p={p} />
+          <TodoList todos={p.todos ?? []} employeeId={p.id} date={date} today={date} manage={manage} onChange={() => { q.reload(); onSaved?.(); }} />
           <section className={cn(box, "px-3 pt-3")} data-section="questions">
-            <p className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-ink"><ClipboardList className="h-4 w-4 text-brand" />Today&apos;s questions</p>
+            <p className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-ink"><ClipboardList className="h-4 w-4 text-brand" />{p.short ? "Remarks" : "Today\u2019s questions"}</p>
             <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
           </section>
         </>
