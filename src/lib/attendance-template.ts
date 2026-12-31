@@ -29,6 +29,8 @@ export interface TemplateFill {
   check: { title: string; rows: { cells: string[]; bad?: boolean }[]; bad?: boolean }[];
   /** Partial report (one or a few people): only these employee ids get rows. */
   only?: string[];
+  /** Export of the saved attendance (att-export.tsx): no "Check" sheet. */
+  noCheck?: boolean;
 }
 
 /** Paid leaves from the Paid Leaves tab, per employee id and date (api.paidLeaveDays). */
@@ -94,8 +96,8 @@ export async function buildAttendanceTemplate(employees: Employee[], month: stri
   ].forEach((t) => help.addRow([t]));
   help.getCell("A1").font = { bold: true, size: 13, color: { argb: BLUE } };
 
-  if (fill && paidWithPunches.length) fill.check.push({ title: "Paid leave days with punches in eTimeOffice (times kept, still marked paid leave)", rows: paidWithPunches.map((cells) => ({ cells })) });
-  if (fill) {
+  if (fill && !fill.noCheck && paidWithPunches.length) fill.check.push({ title: "Paid leave days with punches in eTimeOffice (times kept, still marked paid leave)", rows: paidWithPunches.map((cells) => ({ cells })) });
+  if (fill && !fill.noCheck) {
     // "Check" sheet: the accuracy checks shown in the panel before download.
     const ck = wb.addWorksheet("Check");
     ck.columns = [{ width: 34 }, { width: 18 }, { width: 18 }, { width: 40 }];

@@ -9,6 +9,7 @@ import { AttUpdateBanner } from "@/components/attendance/att-update-banner";
 import { useSession } from "@/context/session-context";
 import { AttendanceList, SalarySheet } from "@/components/attendance/att-manage";
 import { AttendanceUpload } from "@/components/attendance/att-upload";
+import { AttendanceExportButton } from "@/components/attendance/att-export";
 import { MyPaidLeaves, PaidLeaves } from "@/components/attendance/paid-leaves";
 import { TravelAllowance } from "@/components/attendance/travel-allowance";
 
@@ -47,7 +48,7 @@ function AttendanceInner() {
       <PageHeader title={tab === "upload" ? "Upload attendance" : "Attendance"} subtitle={subtitle}
         actions={isManager && (tab === "upload"
           ? <SecondaryButton onClick={() => go("list")}><ArrowLeft className="h-4 w-4" />Back to attendance</SecondaryButton>
-          : <SecondaryButton onClick={() => go("upload")}><Upload className="h-4 w-4" />Upload</SecondaryButton>)} />
+          : <div className="flex flex-wrap gap-2"><AttendanceExportButton /><SecondaryButton onClick={() => go("upload")}><Upload className="h-4 w-4" />Upload</SecondaryButton></div>)} />
       {tab !== "upload" && tabs.length > 0 && <Tabs tabs={tabs} value={tab} onChange={go} />}
       {tab === "list" && <AttendanceList key={`${q.get("emp")}${q.get("month")}`} manager initialEmp={q.get("emp") ?? ""} initialMonth={/^\d{4}-\d{2}$/.test(q.get("month") ?? "") ? q.get("month")! : undefined} />}
       {tab === "mine" && <><AttUpdateBanner /><MyPaidLeaves /><AttendanceList key={`mine${q.get("month")}`} manager={false} initialMonth={/^\d{4}-\d{2}$/.test(q.get("month") ?? "") ? q.get("month")! : undefined} /></>}
