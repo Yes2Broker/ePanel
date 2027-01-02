@@ -82,7 +82,10 @@ export function MyMeetings() {
   if (!d) return <Skeleton className="h-72" />;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start">
-      <TodoList todos={d.todos} employeeId={d.id} date={d.today} manage={false} onChange={q.reload} />
+      <div className="space-y-4">
+        {!d.short && d.expected != null && <p className={cn(box, "px-4 py-3 text-sm text-ink-muted")} data-my-expected>Expected closures this month: <b className="text-ink">{d.expected}</b></p>}
+        <TodoList todos={d.todos} employeeId={d.id} date={d.today} manage={false} onChange={q.reload} />
+      </div>
       <section className="space-y-2" aria-label="My meetings">
         <p className="flex items-center gap-1.5 px-1 text-sm font-semibold text-ink"><NotebookText className="h-4 w-4 text-brand" />My meetings</p>
         {!d.meetings.length ? <EmptyState icon={NotebookText} title="No meetings yet" text="What the host notes for you in the morning meeting shows here." /> : d.meetings.map((m) => {

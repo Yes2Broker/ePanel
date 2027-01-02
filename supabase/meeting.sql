@@ -113,6 +113,18 @@ create table if not exists meeting_answers (
 alter table meeting_answers add column if not exists absent boolean not null default false;
 
 -- To Do per person: open until ticked done; shown at every meeting.
+-- Monthly expected closures per person (host sets it; it stays for the month until changed; a new month starts blank).
+create table if not exists meeting_expected (
+  month_start date not null,
+  employee_id text not null references employees(id) on update cascade on delete cascade,
+  closures int check (closures is null or closures between 0 and 999),
+  updated_by text references employees(id) on update cascade on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (month_start, employee_id)
+);
+alter table meeting_expected enable row level security;
+revoke all on meeting_expected from anon, authenticated;
+
 create table if not exists meeting_todos (
   id uuid primary key default gen_random_uuid(),
   employee_id text not null references employees(id) on update cascade on delete cascade,
@@ -165,6 +177,11 @@ language sql stable set search_path = public, private as $$
          order by (t.done_at is not null), t.due_date nulls last, t.added_at), '[]'::jsonb)
   from meeting_todos t
   where t.employee_id = p_emp and (t.done_at is null or (t.done_at at time zone private.tz())::date = p_date)
+$$;
+
+create or replace function private.meeting_expected(p_emp text, p_date date) returns int
+language sql stable set search_path = public as $$
+  select closures from meeting_expected where employee_id = p_emp and month_start = date_trunc('month', p_date)::date
 $$;
 
 create or replace function private.meeting_setting(p_key text, p_default text) returns text
@@ -288,6 +305,7 @@ begin
     'groups', (select private.meeting_groups(e) from employees e where e.id = p_emp),
     'visitsDue', private.meeting_visits_due(p_emp, p_date),
     'short', v_short,
+    'expected', private.meeting_expected(p_emp, p_date),
     'todos', private.meeting_todo_json(p_emp, p_date),
     'answers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = p_emp),
     'prevReportDate', v_prev,
@@ -341,6 +359,7 @@ begin
     'people', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'groups', private.meeting_groups(e),
                  'off', private.day_off(e, p_date), 'joinedAt', p.first_joined_at,
                  'absent', coalesce((select a.absent from meeting_answers a where a.meeting_date = p_date and a.employee_id = e.id), false),
+                 'expected', private.meeting_expected(e.id, p_date),
                  'todos', coalesce((select jsonb_agg(jsonb_build_object('task', t.task, 'due', t.due_date, 'done', t.done_at is not null) order by t.added_at)
                                     from meeting_todos t where t.employee_id = e.id and t.added_on = p_date), '[]'::jsonb),
                  'answers', (select to_jsonb(a) - 'meeting_date' - 'employee_id' from meeting_answers a where a.meeting_date = p_date and a.employee_id = e.id))
@@ -411,6 +430,20 @@ begin
 end $$;
 
 -- Everyone: their own meetings (newest first, last 60) and their To Do list.
+-- Host / Admin: a person's expected closures for the month of p_date (null = clear).
+create or replace function public.meeting_expected_set(p_token text, p_date date, p_emp text, p_closures int) returns void
+language plpgsql volatile security definer set search_path = public, private as $$
+declare
+  me employees := private.meeting_require_see(p_token);
+begin
+  if p_date is null or p_date > private.today() then raise exception 'Pick the meeting date.' using errcode = '22023'; end if;
+  if not exists (select 1 from employees where id = p_emp) then raise exception 'Employee not found.' using errcode = 'P0002'; end if;
+  if p_closures is not null and (p_closures < 0 or p_closures > 999) then raise exception 'Expected closures must be between 0 and 999.' using errcode = '22023'; end if;
+  insert into meeting_expected (month_start, employee_id, closures, updated_by, updated_at)
+  values (date_trunc('month', p_date)::date, p_emp, p_closures, me.id, now())
+  on conflict (month_start, employee_id) do update set closures = excluded.closures, updated_by = me.id, updated_at = now();
+end $$;
+
 create or replace function public.meeting_mine(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = public, private as $$
 declare
@@ -418,6 +451,7 @@ declare
 begin
   return jsonb_build_object(
     'today', private.today(), 'id', me.id, 'name', me.name, 'short', private.meeting_short(me.id),
+    'expected', private.meeting_expected(me.id, private.today()),
     'todos', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'task', t.task, 'due', t.due_date, 'addedOn', t.added_on,
                'addedBy', (select name from employees where id = t.added_by), 'doneAt', t.done_at, 'doneBy', (select name from employees where id = t.done_by))
              order by (t.done_at is not null), t.due_date nulls last, t.added_at desc)
@@ -451,7 +485,7 @@ begin
   for f in
     select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('meeting_state','meeting_person','meeting_answer_save','meeting_mom','meeting_notes_save','meeting_report',
-                                                     'meeting_absent_set','meeting_todo_add','meeting_todo_done','meeting_todo_delete','meeting_mine')
+                                                     'meeting_absent_set','meeting_todo_add','meeting_todo_done','meeting_todo_delete','meeting_mine','meeting_expected_set')
   loop
     execute format('revoke execute on function %s from public', f.sig);
     execute format('grant execute on function %s to anon, authenticated', f.sig);

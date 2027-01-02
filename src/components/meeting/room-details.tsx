@@ -258,7 +258,7 @@ export function PrevDayBox({ p }: { p: MeetingPerson }) {
 }
 
 /** One person: who, the previous day card, today's questions. */
-export function RoomPersonDetails({ employeeId, date, onSaved, actions, manage = true }: { employeeId: string; date: string; onSaved?: () => void; actions?: React.ReactNode; manage?: boolean }) {
+export function RoomPersonDetails({ employeeId, date, onSaved, onAnswered, actions, manage = true }: { employeeId: string; date: string; onSaved?: () => void; /** After "Save answers" (the Meeting tab goes back to the list) */ onAnswered?: () => void; actions?: React.ReactNode; manage?: boolean }) {
   const q = useApi(() => api.meetingPerson(employeeId, date), [employeeId, date]);
   const p = q.data;
   return (
@@ -279,7 +279,7 @@ export function RoomPersonDetails({ employeeId, date, onSaved, actions, manage =
           <TodoList todos={p.todos ?? []} employeeId={p.id} date={date} manage={manage} onChange={() => { q.reload(); onSaved?.(); }} />
           <section className={cn(box, "px-3 pt-3")} data-section="questions">
             <p className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-ink"><ClipboardList className="h-4 w-4 text-brand" />{p.short ? "Remarks" : "Today\u2019s questions"}</p>
-            <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); }} />
+            <AnswerForm key={`${p.id}:${p.date}`} p={p} onSaved={() => { q.reload(); onSaved?.(); onAnswered?.(); }} />
           </section>
         </>
       )}

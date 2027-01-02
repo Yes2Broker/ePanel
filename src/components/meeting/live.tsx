@@ -63,7 +63,7 @@ export function LiveTab() {
           <button type="button" onClick={() => go(i + 1)} disabled={i === people.length - 1} aria-label="Next person" title="Next (right arrow)" className={navBtn}><ChevronRight className="h-5 w-5" /></button>
         </div>
         <p className="hidden text-center text-[11px] text-ink-faint [@media(hover:hover)]:block">Keys: left / right arrow = previous / next person · Ctrl+Enter = save answers</p>
-        <RoomPersonDetails key={person} employeeId={person} date={s.today} onSaved={q.reload} />
+        <RoomPersonDetails key={person} employeeId={person} date={s.today} onSaved={q.reload} onAnswered={() => { setPerson(null); window.scrollTo({ top: 0 }); }} />
       </div>
     );
   }

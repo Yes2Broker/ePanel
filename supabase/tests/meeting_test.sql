@@ -100,6 +100,18 @@ begin
   r := public.meeting_person(t_host, 'TST962', d + 1);
   if not (r ->> 'short')::boolean or jsonb_array_length(r -> 'prevReports') <> 0 or r -> 'prevAnswers' ->> 'remarks' <> 'ok' then fails := fails || ' short'; end if;
 
+  -- Expected closures: host sets it, it stays for the month, a new month is blank, non-host blocked.
+  perform public.meeting_expected_set(t_host, d, 'TST962', 3);
+  if (public.meeting_person(t_host, 'TST962', d) ->> 'expected')::int is distinct from 3 then fails := fails || ' expected-set'; end if;
+  if (select (pp ->> 'expected')::int from jsonb_array_elements(public.meeting_mom(t_host, d) -> 'people') pp where pp ->> 'id' = 'TST962') is distinct from 3 then fails := fails || ' expected-mom'; end if;
+  if (public.meeting_person(t_host, 'TST962', date_trunc('month', d)::date) ->> 'expected')::int is distinct from 3 then fails := fails || ' expected-same-month'; end if;
+  if public.meeting_person(t_host, 'TST962', (date_trunc('month', d) - interval '1 day')::date) ->> 'expected' is not null then fails := fails || ' expected-other-month'; end if;
+  if (public.meeting_mine(t_a) ->> 'expected')::int is distinct from 3 then fails := fails || ' expected-mine'; end if;
+  perform public.meeting_expected_set(t_host, d, 'TST962', null);
+  if public.meeting_person(t_host, 'TST962', d) ->> 'expected' is not null then fails := fails || ' expected-clear'; end if;
+  begin perform public.meeting_expected_set(t_b, d, 'TST962', 1); fails := fails || ' expected-non-host'; exception when insufficient_privilege then null; end;
+  begin perform public.meeting_expected_set(t_host, d, 'TST962', -1); fails := fails || ' expected-negative'; exception when others then null; end;
+
   if fails <> '' then raise exception 'meeting_test: FAILED:%', fails; end if;
   raise notice 'meeting_test: PASSED';
 end $$;

@@ -131,6 +131,7 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
   const fresh = () => ({
     visits: a?.visits_today != null ? String(a.visits_today) : String(p.visitsDue), builder: a?.builder_meeting ?? "", lead: a?.lead_quality ?? "",
     leadNote: a?.lead_note ?? "", suggestion: a?.suggestion ?? "", requirements: a?.requirements ?? "", remarks: a?.remarks ?? "",
+    expected: p.expected != null ? String(p.expected) : "",
   });
   const f0 = fresh();
   const [visits, setVisits] = useState(f0.visits);
@@ -140,15 +141,21 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
   const [suggestion, setSuggestion] = useState(f0.suggestion);
   const [requirements, setRequirements] = useState(f0.requirements);
   const [remarks, setRemarks] = useState(f0.remarks);
+  const [expected, setExpected] = useState(f0.expected);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(a?.updated_at ?? null);
   const draft = useDraftFields(`meeting:${p.date}:${p.id}`, {
     visits: [visits, setVisits], builder: [builder, setBuilder], lead: [lead, setLead], leadNote: [leadNote, setLeadNote],
     suggestion: [suggestion, setSuggestion], requirements: [requirements, setRequirements], remarks: [remarks, setRemarks],
+    expected: [expected, setExpected],
   }, { fresh });
   const save = async () => {
+    const exp = expected.trim();
+    if (!p.short && exp && !/^\d{1,3}$/.test(exp)) return toast("Expected closures must be a whole number (0 to 999).", "error");
     setSaving(true);
     try {
+      // Expected closures: saved only when changed; it stays for the month.
+      if (!p.short && exp !== f0.expected) await api.meetingExpectedSet(p.date, p.id, exp ? Number(exp) : null);
       await api.meetingAnswerSave(p.date, p.id, { visitsToday: p.short ? "" : visits, builderMeeting: builder, leadQuality: lead, leadNote, suggestion, requirements, remarks });
       draft.clear(); setSavedAt(new Date().toISOString()); toast(`Saved for ${p.name}.`); onSaved();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setSaving(false); }
@@ -190,6 +197,9 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
       <div className="flex flex-wrap items-end gap-2">
         <label className="block w-24 shrink-0"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Visits today</span>
           <input type="number" min={0} inputMode="numeric" value={visits} onChange={(e) => setVisits(e.target.value)} aria-label="Visits scheduled today" title={`${p.visitsDue} due today in their reports`} className={cn(ic, "min-h-10 py-2")} /></label>
+        <label className="block w-28 shrink-0"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Expected closures</span>
+          <input type="number" min={0} max={999} inputMode="numeric" value={expected} onChange={(e) => setExpected(e.target.value)} aria-label="Expected closures this month"
+            title={`For ${new Date(`${p.date}T00:00:00`).toLocaleString("en-IN", { month: "long" })}: stays until you change it`} className={cn(ic, "min-h-10 py-2")} /></label>
         <div className="min-w-[180px] flex-1"><span className={cn("mb-0.5 block text-[11px] font-medium", lbl)}>Lead check</span>
           <div className="flex gap-1" role="radiogroup" aria-label="Lead quality">
             {LEADS.map((l) => (
@@ -200,7 +210,7 @@ export function AnswerForm({ p, onSaved }: { p: MeetingPerson; onSaved: () => vo
             ))}
           </div></div>
       </div>
-      <p className={cn("-mt-1 text-[11px]", "text-ink-faint")}>{p.visitsDue} visit{p.visitsDue === 1 ? "" : "s"} due today in their reports.</p>
+      <p className={cn("-mt-1 text-[11px]", "text-ink-faint")}>{p.visitsDue} visit{p.visitsDue === 1 ? "" : "s"} due today in their reports. Expected closures are for {new Date(`${p.date}T00:00:00`).toLocaleString("en-IN", { month: "long" })} and stay until changed.</p>
       <input value={leadNote} onChange={(e) => setLeadNote(e.target.value)} aria-label="Lead check note" placeholder="Lead note (optional)" maxLength={2000} className={cn(ic, "min-h-10 py-2")} />
       {area(builder, setBuilder, "Builder / other meeting (not site visits)", "Meeting with a builder or anything except site visits")}
       {area(suggestion, setSuggestion, "Suggestion", "Suggestion to help us grow faster")}

@@ -595,7 +595,7 @@ export interface MeetingRosterRow {
 }
 export interface MeetingTodo { id: string; task: string; due: string | null; addedOn: string; addedBy: string | null; doneAt: string | null; doneBy: string | null }
 /** Everyone's own Meeting MoM page. */
-export interface MeetingMine { today: string; id: string; name: string; short: boolean; todos: MeetingTodo[]; meetings: { date: string; answers: MeetingAnswers }[] }
+export interface MeetingMine { today: string; id: string; name: string; short: boolean; /** This month's expected closures */ expected?: number | null; todos: MeetingTodo[]; meetings: { date: string; answers: MeetingAnswers }[] }
 export interface MeetingState {
   today: string;
   me: { id: string; isHost: boolean; canSee: boolean };
@@ -605,6 +605,7 @@ export interface MeetingAnswers { visits_today: number | null; builder_meeting: 
 export interface MeetingPerson {
   id: string; name: string; date: string; groups: string[]; visitsDue: number; answers: MeetingAnswers | null;
   /** Short form: no report, only Remarks + To Do. */ short?: boolean; todos?: MeetingTodo[];
+  /** Expected closures for this month (stays until the host changes it; a new month is blank). */ expected?: number | null;
   prevReportDate: string | null;
   prevReports: { id: string; title: string; leads: number; calls: number; positive: number; scheduled: number; done: number; walkIn: number; tokens: number;
     mtdTokens?: number; visits?: { client: string; time: string }[]; scheduledList?: { client: string; date: string; rescheduleDate: string | null; status: string }[] }[];
@@ -613,7 +614,7 @@ export interface MeetingPerson {
 export interface MeetingMom {
   date: string; today: string; notes: string; notesBy: string | null; notesAt: string | null; host: string | null; startedAt: string | null; endedAt: string | null;
   days: string[];
-  people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null; absent?: boolean; todos?: { task: string; due: string | null; done: boolean }[] }[];
+  people: { id: string; name: string; groups: string[]; off: string | null; joinedAt: string | null; answers: MeetingAnswers | null; absent?: boolean; expected?: number | null; todos?: { task: string; due: string | null; done: boolean }[] }[];
 }
 
 /** Daily Reports -> Site visits (report_visits.sql). type: a "Site visit done" or a Sole Selling walk-in. */

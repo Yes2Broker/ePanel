@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText } from "lucide-react";
+import { Download, FileText, Share2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PrimaryButton, SecondaryButton } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/pickers";
@@ -14,6 +14,7 @@ import { DraftForm, useDraftFields } from "@/lib/drafts";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import type { MeetingMom } from "@/types";
 import { PersonSidebar, groupOrder } from "@/components/meeting/meeting-parts";
+import { MomShare } from "@/components/meeting/mom-share";
 
 const csvCell = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
@@ -22,12 +23,13 @@ export function MomTab({ today }: { today: string }) {
   const [date, setDate] = useState(today);
   const [person, setPerson] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const q = useApi(() => api.meetingMom(date), [date]);
   const d = q.data;
 
   const exportCsv = (m: MeetingMom) => {
-    const rows = [["Name", "Group", "Off", "Not attended", "To Do", "Visits scheduled today", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
-      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.off ?? "", p.absent ? "Yes" : "", (p.todos ?? []).map((t) => t.task).join("; "), p.answers?.visits_today ?? "",
+    const rows = [["Name", "Group", "Off", "Not attended", "To Do", "Visits scheduled today", "Expected closures (month)", "Builder / other meeting", "Leads", "Lead note", "Suggestion", "Requirements", "Remarks"],
+      ...m.people.map((p) => [p.name, p.groups.join(" / "), p.off ?? "", p.absent ? "Yes" : "", (p.todos ?? []).map((t) => t.task).join("; "), p.answers?.visits_today ?? "", p.expected ?? "",
         p.answers?.builder_meeting ?? "", p.answers?.lead_quality ?? "", p.answers?.lead_note ?? "", p.answers?.suggestion ?? "", p.answers?.requirements ?? "", p.answers?.remarks ?? ""])];
     const text = `MoM ${m.date}\n${m.notes ? `Notes: ${m.notes.replace(/\n/g, " ")}\n` : ""}\n` + rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
@@ -49,7 +51,11 @@ export function MomTab({ today }: { today: string }) {
             ))}
           </div>
         )}
-        {d && <SecondaryButton onClick={() => exportCsv(d)} className="sm:ml-auto"><Download className="h-4 w-4" />CSV</SecondaryButton>}
+        {d && <div className="flex gap-2 sm:ml-auto">
+          <SecondaryButton onClick={() => exportCsv(d)}><Download className="h-4 w-4" />CSV</SecondaryButton>
+          <SecondaryButton onClick={() => setSharing(true)}><Share2 className="h-4 w-4" />Share</SecondaryButton>
+        </div>}
+        {sharing && d && <MomShare m={d} onClose={() => setSharing(false)} />}
       </div>
       {!d ? <Skeleton className="h-64" /> : (
         <>
@@ -60,13 +66,14 @@ export function MomTab({ today }: { today: string }) {
             <Card className="overflow-x-auto">
               <table className="w-full text-sm" data-mom>
                 <thead><tr className={tableHeadCls}>
-                  {["Name", "Visits", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks", "To Do"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
+                  {["Name", "Visits", "Expected", "Builder / other meeting", "Leads", "Suggestion", "Requirements", "Remarks", "To Do"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-medium">{h}</th>)}
                 </tr></thead>
                 <tbody className="divide-y divide-surface-border">
                   {[...d.people].sort((a, b) => groupOrder(a.groups[0] ?? "Other", b.groups[0] ?? "Other") || a.name.localeCompare(b.name)).map((p) => (
                     <tr key={p.id} className="cursor-pointer align-top hover:bg-surface/60" onClick={() => { setPerson(p.id); setCollapsed(false); }} data-mom-row={p.name}>
                       <td className="px-3 py-2"><span className="font-medium text-ink">{p.name}</span><span className="block text-xs text-ink-faint">{p.groups.join(", ")}{p.off ? ` · ${p.off}` : ""}</span>{p.absent && <span className="mt-0.5 inline-block rounded-full bg-status-dangerBg px-2 py-0.5 text-[11px] font-semibold text-status-danger">Not attended</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{p.answers?.visits_today ?? "-"}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums" data-col="expected">{p.expected ?? "-"}</td>
                       {[p.answers?.builder_meeting, [p.answers?.lead_quality, p.answers?.lead_note].filter(Boolean).join(" · "), p.answers?.suggestion, p.answers?.requirements, p.answers?.remarks].map((v, i) => (
                         <td key={i} className="max-w-[16rem] whitespace-pre-wrap break-words px-3 py-2 text-ink-muted">{v || "-"}</td>
                       ))}
